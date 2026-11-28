@@ -105,10 +105,11 @@ class NPC:
             self.task = ("rest", self.home, "rest", (0, 0), "dinleniyor")
             return self.target_of(self.home)
         opts = TASKS[self.role]
-        tot = sum(o[3] for o in opts)
-        k = self.rng.uniform(0, tot)
-        for o in opts:
-            k -= o[3]
+        bias = getattr(self, "bias", {}) or {}
+        wts = [o[3] * bias.get((self.role, o[0]), 1.0) for o in opts]   # danışman önerisi (yalnız ağırlık)
+        k = self.rng.uniform(0, sum(wts))
+        for o, wt in zip(opts, wts):
+            k -= wt
             if k <= 0:
                 break
         self.task = ("work",) + o[:2] + (o[2], o[4])
@@ -272,6 +273,10 @@ class Colonists:
             if far and not slow:
                 continue
             a.update(sdt if far else dt, hour, self.npcs, p, self.pathq)
+
+    def set_bias(self, bias):
+        for a in self.npcs:
+            a.bias = bias
 
     def nearest(self, x, z, r=2.4):
         best, bd = None, r

@@ -87,7 +87,7 @@ class SettingsScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.rows = []
-        self.row_h = 56 if self.cat == "audio" else ROW     # SES sayfası 10 satır: panele sığsın diye sık
+        self.row_h = 46 if self.cat == "audio" else ROW     # SES sayfası 12 satır: panele sığsın diye sık
         for i, (k, lab, ic) in enumerate(CATS):
             b = self.add(Button((40, PY + i * 58, 270, 50), lab, (lambda k=k: self.set_cat(k)), accent=C["violet"], icon=ic, size=15,
                                 style="tab"))
@@ -195,8 +195,11 @@ class SettingsScene(Scene):
         self.toggle("Ses ve müzik", "Bütün sesleri aç / kapat.", a["enabled"], lambda v: self.set_audio("enabled", v, True))
         for key, lab, desc, col in (("master", "Ana ses", "Bütün seslerin ortak düzeyi.", C["violet"]),
                                     ("music", "Müzik", "Sahne müzikleri ve dinamik müzik.", C["cyan"]),
-                                    ("sfx", "Efektler", "Fırlatma, patlama, iniş, keşif sesleri.", C["orange"]),
+                                    ("sfx", "Etkileşim ve efektler", "Numune, görev, fırlatma, patlama, iniş, keşif sesleri.", C["orange"]),
                                     ("amb", "Ortam", "Rüzgâr, okyanus, üs ve kabin uğultusu, canlı sesleri.", C["green"]),
+                                    ("vehicle", "Araçlar", "Rover motoru, çarpma, roket kalkışı.", C["red"]),
+                                    ("npc", "NPC sesleri", "Kolonistlerin iş sesleri (yakındaysa, konuma göre).", C["lime"]),
+                                    ("alert", "Uyarılar", "Oksijen, batarya, geri sayım ve arıza uyarıları.", C["magenta"]),
                                     ("ui", "Arayüz", "Düğme tıklamaları ve bildirimler.", C["gold"]),
                                     ("voice", "NOVA sesi", "NOVA'nın seslendirme düzeyi.", C["pink"])):
             self.slider(lab, desc, a[key], (lambda v, k=key: self.set_audio(k, round(v, 2))), color=col)
@@ -204,12 +207,12 @@ class SettingsScene(Scene):
         self.toggle("Seslendirme", tr(_voice.get().status()), a.get("tts", True), lambda v: self.set_audio("tts", v, True))
         self.toggle("Arka planda sustur", "Pencere odağını kaybedince ses duraklar.", a["mute_unfocused"],
                     lambda v: self.set_audio("mute_unfocused", v, True))
-        y = self.row("Ses testi", "Ayarları dinleyerek dene.")
+        # ses testi düğmeleri başlık satırında (sayfada 12 ayar satırı var)
         for i, (lab, fn) in enumerate((("EFEKT", lambda: self.app.audio.play("success")),
                                        ("ARAYÜZ", lambda: self.app._ui_sound("click")),
                                        ("NOVA", lambda: self.app.audio.speak(tr("Merhaba, ben NOVA. Seslendirme ayarların hazır."))),
                                        ("ORTAM", lambda: self.app.audio.play("whoosh")))):
-            self.add(Button((CX + i * 112, y + 6, 104, 38), lab, fn, accent=C["cyan"], size=13))
+            self.add(Button((PX + 150 + i * 98, PY + 16, 92, 34), lab, fn, accent=C["cyan"], size=12))
 
     def set_audio(self, k, v, rebuild=False):
         SET.set_audio(k, v, save=rebuild)

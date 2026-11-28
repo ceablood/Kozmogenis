@@ -38,6 +38,7 @@ DEFAULTS = {
     "cloud_gist": "",         # core/cloud.py: oyuncunun bulut kaydını tutan gizli gist'in kimliği
     # ses
     "audio": {"enabled": True, "master": 1.0, "music": 0.55, "sfx": 0.8, "amb": 0.8, "ui": 0.8, "voice": 0.8, "tts": True,
+              "vehicle": 0.8, "npc": 0.7, "alert": 0.9,
               "mute_unfocused": True},
 }
 

@@ -255,3 +255,60 @@ class VehicleTest(unittest.TestCase):
             if a.state != "flight" and a.state != "count":
                 break
         self.assertEqual(a.state, "fail")
+
+
+class SoundAndAdvisorTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from aetherx.app import App
+        cls.app = App(headless=True)
+        cls.app.game.new("TEST", (62, 230, 255))
+        cls.app.on_game_ready()
+        cls.app.go("explore", instant=True)
+        cls.sc = cls.app.scene
+
+    def test_spatial_attenuation_and_pan(self):
+        from aetherx import soundsys
+        s = soundsys.SoundSystem(self.app.audio)
+        s.set_listener(0.0, 0.0, 0.0)                       # kamera yaw 0: ileri = -z, sağ = -x? (spatial tanımına göre)
+        near = s.spatial((0.0, -2.0))
+        far = s.spatial((0.0, -30.0))
+        self.assertGreater(near[0], far[0])
+        self.assertIsNone(s.spatial((0.0, -60.0)))           # menzil dışı: çalınmaz
+        right = s.spatial((-10.0, 0.0))
+        self.assertNotEqual(round(right[1], 2), round(right[2], 2))   # sağ-sol dağılımı
+        s.close()
+
+    def test_repeat_guard_and_far_skip(self):
+        from aetherx import soundsys
+        s = soundsys.SoundSystem(self.app.audio)
+        s.play("npc", "tick", (1.0, 1.0), key="k1", cooldown=5)
+        s.play("npc", "tick", (1.0, 1.0), key="k1", cooldown=5)
+        s.play("npc", "tick", (500.0, 1.0), key="k2")
+        self.assertGreaterEqual(s.stats["skipped_repeat"], 1 if s.audio.ok else 0)
+        if s.audio.ok:
+            self.assertEqual(s.stats["skipped_far"], 1)
+        s.close()
+
+    def test_advisor_uses_snapshot_only_and_rules(self):
+        from aetherx.mars import advisor as AD
+        snap = AD.snapshot(self.sc)
+        import json
+        json.dumps(snap)                                     # yalnız düz veri (oyun nesnesi yok)
+        snap["o2"] = 10.0
+        snap["mode"] = "foot"
+        sug = AD.suggest(snap)
+        self.assertEqual(sug[0][0], "ai")
+        self.assertIn("oksijen", sug[0][1].lower())
+        self.assertEqual(sug[1][0], "real")
+        snap["o2"], snap["battery"] = 90.0, 10.0
+        self.assertIn("batarya", AD.suggest(snap)[0][1].lower())
+        self.assertEqual(AD.npc_bias(snap)[("engineer", "hangar")], 3.0)
+
+    def test_advisor_panel_opens(self):
+        self.sc.open_advisor()
+        self.assertEqual(self.sc.panel["kind"], "advisor")
+        for _ in range(2):
+            self.app.update(1 / 60)
+            self.app.draw()
+        self.sc.close_panel()

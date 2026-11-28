@@ -116,11 +116,18 @@ class ExploreScene(Scene):
         if old is not None:
             old.close()
         self.missions = MissionManager(self.game, self.app.toast)
+        from .. import soundsys
+        self.sound = soundsys.get(self.app.audio)
+        if self.sound is not None:
+            M.register("sound", self.sound)
+        self._bias_t = 0.0
         M.register("missions", self.missions)
         if not self.missions.active() and "m_first_walk" in self.missions.available():
             self.missions.accept("m_first_walk")
 
     def exit(self):
+        if getattr(self, "sound", None) is not None:
+            self.sound.stop_all()
         if self.player is not None and self.game.s:
             if self.mode == "rover":
                 self.exit_rover()
@@ -197,6 +204,9 @@ class ExploreScene(Scene):
                 return True
             if e.key == pygame.K_m:
                 self.big_map = not self.big_map
+                return True
+            if e.key == pygame.K_n:
+                self.open_advisor()
                 return True
         if e.type == pygame.MOUSEWHEEL:
             self.r.cam.zoom(e.y)
@@ -382,6 +392,16 @@ class ExploreScene(Scene):
         self.ascent.warp = k
         self.rebuild()
 
+    # ------------------------------------------------------------ NOVA danışmanı
+    def open_advisor(self):
+        from ..mars import advisor as AD
+        snap = AD.snapshot(self)                 # danışmana yalnız bu özet verilir
+        self.panel = {"kind": "advisor", "obj": {"key": "nova", "name": "NOVA · Mars Danışmanı",
+                                                 "desc": "Destekleyici yapay zekâ: yalnız sana verilen özetle öneri yapar, oyunu yönetmez."},
+                      "lines": AD.suggest(snap) + AD.report(snap)}
+        self.app.audio.play("ping", 0.5)
+        self.rebuild()
+
     def close_panel(self):
         if self.panel and self.panel["kind"] == "npc" and self.modules.get("npcs"):
             self.modules["npcs"].end_talk()
@@ -404,6 +424,7 @@ class ExploreScene(Scene):
             acts.append(("ROKET KONTROL PANELİ", self.open_rocket, True))
         elif o["key"] == "control":
             acts.append(("GÖREV EKRANI", lambda: self.app.go("quests"), True))
+            acts.append(("NOVA DANIŞMANI", self.open_advisor, True))
         for i, (lab, fn, ok) in enumerate(acts):
             b = self.add(Button((x + i * 250, y, 240, 46), lab, fn, accent=C["cyan"], size=14))
             b.set_enabled(bool(ok), "Şu an yapılamaz")
@@ -534,6 +555,12 @@ class ExploreScene(Scene):
             self.prompt = tr("[E] {0}").format(nm) if not self.touch else nm
         else:
             self.prompt = None
+        self._sound_update(dt)
+        self._bias_t -= dt
+        if self._bias_t <= 0 and self.modules.get("npcs") is not None:
+            from ..mars import advisor as AD
+            self._bias_t = 10.0
+            self.modules["npcs"].set_bias(AD.npc_bias(AD.snapshot(self)))
         for name, mod in self.modules.items():
             up = getattr(mod, "update", None)
             if up:
@@ -541,6 +568,25 @@ class ExploreScene(Scene):
                     up(dt)
                 except Exception as ex:
                     log.error("explore." + name, str(ex), ex)
+
+    def _sound_update(self, dt):
+        snd = self.sound
+        if snd is None:
+            return
+        snd.set_listener(self.player.x, self.player.z, self.r.cam.yaw)
+        rv = self.rover
+        if rv is not None and (rv.occupied or abs(rv.v) > 0.1):
+            snd.loop("rover", "vehicle", "engine", None if rv.occupied else (rv.x, rv.z), 0.25 + 0.6 * min(1.0, abs(rv.v) / 8))
+        a = self.ascent
+        if a is not None and a.state == "flight" and a.throttle > 0:
+            snd.loop("rocket", "vehicle", "engine", None, 0.9)
+        col = self.modules.get("npcs")
+        if col is not None:
+            for n in col.npcs:
+                if n.state == "work" and not n.hidden and n.task and n.task[2] in ("repair", "build", "dig"):
+                    snd.play("npc", "repair" if n.task[2] != "dig" else "tick", (n.x, n.z), 0.5, key=f"npc{n.id}", cooldown=2.5)
+        if self.mode == "foot" and self.st["o2"] < 20:
+            snd.play("alert", "alarm", None, 0.6, key="o2", cooldown=8.0)
 
     def _update_rover(self, fwd, right, dt):
         rv = self.rover
@@ -649,7 +695,7 @@ class ExploreScene(Scene):
         if self.touch and not self.panel:
             self.draw_touch(surf)
         if self.mode == "foot":
-            draw_text(surf, "WASD yürü · SHIFT koş · SPACE zıpla · E etkileşim · sürükle: kamera · M harita · ESC çık",
+            draw_text(surf, "WASD yürü · SHIFT koş · SPACE zıpla · E etkileşim · N NOVA · sürükle: kamera · M harita · ESC çık",
                       (W // 2, H - 22), 13, C["text_mute"], anchor="center")
         if self.big_map:
             self.draw_bigmap(surf)
@@ -812,6 +858,8 @@ class ExploreScene(Scene):
     def panel_lines(self, kind, o):
         """(etiket, satırlar) blokları. Gerçek veri ile oyun verisi ayrı bloklarda."""
         out = []
+        if kind == "advisor":
+            return [(tag, [txt]) for tag, txt in self.panel["lines"]]
         if kind == "zone":
             done = not self._can_sample(o)
             out.append(("sim", [tr("Numune türü: {0}. Her bölgeden günde (sol) bir numune alınabilir.").format(tr(o["sample"])),
