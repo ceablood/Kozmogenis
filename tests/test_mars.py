@@ -30,6 +30,11 @@ class WorldTest(unittest.TestCase):
         self.assertAlmostEqual(W0.h(0, -48), 0.0, places=2)  # rampa düz
 
     def test_structures_blocked_doors_open(self):
+        from aetherx.mars.nav import NavGrid
+        nav = NavGrid(W0)
+        start = W0.door(W0.structure("control"))
+        for s in W0.structures:                                   # her kapıya yürünerek ulaşılabilir
+            self.assertTrue(nav.astar(start, W0.door(s)), s["key"])
         for s in W0.structures:
             if s["key"] != "pad":
                 self.assertTrue(W0.is_blocked(s["x"], s["z"]), s["key"])
@@ -312,3 +317,78 @@ class SoundAndAdvisorTest(unittest.TestCase):
             self.app.update(1 / 60)
             self.app.draw()
         self.sc.close_panel()
+
+
+class RealismAndSpeechTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from aetherx.app import App
+        cls.app = App(headless=True)
+        cls.app.game.new("TEST", (62, 230, 255))
+        cls.app.on_game_ready()
+        cls.app.go("explore", instant=True)
+        cls.sc = cls.app.scene
+
+    def test_voice_profiles_stable_and_varied(self):
+        from aetherx.mars.speech import profile
+        col = self.sc.modules["npcs"]
+        ps = [a.voice for a in col.npcs]
+        self.assertEqual(ps[0], profile(col.npcs[0].p))           # her açılışta aynı
+        self.assertEqual({p["gender"] for p in ps}, {"f", "m"})
+        self.assertGreater(len({p["pitch"] for p in ps}), 5)
+
+    def test_bark_cooldowns(self):
+        sp = self.sc.speech
+        col = self.sc.modules["npcs"]
+        a = next(n for n in col.npcs if not n.hidden)
+        self.sc.player.x, self.sc.player.z = a.x + 2, a.z
+        self.sc.panel = None
+        sp.next_any, sp.next_npc = 0.0, {}
+        self.app.audio.nova_queue = []                            # NOVA konuşurken kolonistler susar
+        n0 = sp.spoken
+        for _ in range(30):
+            sp.update(1 / 60)
+        self.assertEqual(sp.spoken, n0 + 1)                       # yakından geçince bir kez konuşur
+        self.assertTrue(sp.bubbles)                                # en yakındaki kolonist konuştu
+        for _ in range(30):
+            self.app.audio.nova_queue = []
+            sp.update(1 / 60)
+        self.assertEqual(sp.spoken, n0 + 1)                       # bekleme süresi: tekrar etmez
+
+    def test_repitch_keeps_format(self):
+        import io
+        import wave
+        import numpy as np
+        from aetherx.voice import _repitch
+        b = io.BytesIO()
+        with wave.open(b, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+            w.writeframes((np.sin(np.arange(22050) * 0.05) * 8000).astype(np.int16).tobytes())
+        b.seek(0)
+        with wave.open(_repitch(b, 1.25)) as w:
+            self.assertEqual(w.getframerate(), 22050)
+            self.assertAlmostEqual(w.getnframes(), 22050 / 1.25, delta=2)
+
+    def test_camera_does_not_enter_structures(self):
+        from aetherx.mars.render import Camera
+        cam = Camera()
+        hab = self.sc.world.structure("hab_a")
+        cam.tx, cam.tz, cam.ty = hab["x"] + hab["w"] / 2 + 1.5, hab["z"], 0.0
+        cam.yaw = cam.g_yaw = -math.pi / 2                          # kamera kubbenin içine doğru
+        cam.dist = cam.g_dist = 12.0
+        cam.pitch = 10.0
+        eye, *_ = cam.basis(self.sc.world)
+        self.assertFalse(self.sc.world.is_blocked(float(eye[0]), float(eye[2])))
+
+    def test_ground_detail_renders(self):
+        from aetherx import i18n
+        old = i18n.PREFS.get("quality")
+        i18n.PREFS["quality"] = "high"
+        try:
+            for _ in range(2):
+                self.app.update(1 / 60)
+                self.app.draw()
+            from aetherx.mars import ground as GD
+            self.assertIsNotNone(GD.shared().tex)
+        finally:
+            i18n.PREFS["quality"] = old

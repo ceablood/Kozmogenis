@@ -68,6 +68,42 @@ def _rect(s):
     return cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2
 
 
+TUNNELS = [("hab_a", "hab_b"), ("hab_a", "hab_c")]      # basınçlı bağlantı tünelleri (C'nin kapısı açık kalsın diye B-C yok)
+
+
+def tube_mesh(m, x0, z0, x1, z1, y, r=0.85, col=(196, 192, 184), seg=8):
+    """İki nokta arasında yatay sekizgen tünel + halka destekleri."""
+    dx, dz = x1 - x0, z1 - z0
+    L = math.hypot(dx, dz)
+    if L < 0.1:
+        return
+    ux, uz = dx / L, dz / L
+    px, pz = -uz, ux
+    c = _v((x0 + x1) / 2, y, (z0 + z1) / 2)
+    ring = [(math.cos(math.tau * q / seg) * r, math.sin(math.tau * q / seg) * r) for q in range(seg)]
+    for q in range(seg):
+        (a0, b0), (a1, b1) = ring[q], ring[(q + 1) % seg]
+        if b0 < -0.6 * r and b1 < -0.6 * r:
+            continue                                         # alt yüz zemine gömülü
+        P = [_v(x0 + px * a0, y + b0, z0 + pz * a0), _v(x0 + px * a1, y + b1, z0 + pz * a1),
+             _v(x1 + px * a1, y + b1, z1 + pz * a1), _v(x1 + px * a0, y + b0, z1 + pz * a0)]
+        m.quad(P, col, c)
+    n = max(1, int(L / 3))
+    for k in range(1, n):                                    # destek halkaları
+        t = k / n
+        cx, cz = x0 + dx * t, z0 + dz * t
+        for q in range(seg):
+            (a0, b0), (a1, b1) = ring[q], ring[(q + 1) % seg]
+            if b0 < -0.6 * r and b1 < -0.6 * r:
+                continue
+            w = 0.12
+            P = [_v(cx - ux * w + px * a0 * 1.08, y + b0 * 1.08, cz - uz * w + pz * a0 * 1.08),
+                 _v(cx - ux * w + px * a1 * 1.08, y + b1 * 1.08, cz - uz * w + pz * a1 * 1.08),
+                 _v(cx + ux * w + px * a1 * 1.08, y + b1 * 1.08, cz + uz * w + pz * a1 * 1.08),
+                 _v(cx + ux * w + px * a0 * 1.08, y + b0 * 1.08, cz + uz * w + pz * a0 * 1.08)]
+            m.quad(P, (150, 154, 162), _v(cx, y, cz))
+
+
 class World:
     def __init__(self, seed=4207):
         self.seed = seed
@@ -144,6 +180,13 @@ class World:
                 i, j = self._cell(x, z)
                 rr = int(math.ceil(s * 0.8))
                 self.blocked[max(0, i - rr + 1):min(self.gn, i + rr), max(0, j - rr + 1):min(self.gn, j + rr)] = True
+        for a, b in TUNNELS:                               # tüneller yürünemez
+            sa, sb = self.structure(a), self.structure(b)
+            for k in range(41):
+                t = k / 40
+                x, z = sa["x"] + (sb["x"] - sa["x"]) * t, sa["z"] + (sb["z"] - sa["z"]) * t
+                i, j = self._cell(x, z)
+                self.blocked[max(0, i - 1):i + 2, max(0, j - 1):j + 2] = True
         for s in self.structures:                          # kapı önleri her zaman açık
             dx, dz = self.door(s)
             i, j = self._cell(dx, dz)
@@ -162,6 +205,8 @@ class World:
         cx, cz = s["x"], s["z"]
         if s["key"] == "pad":
             return cx, cz + s["d"] / 2 + 1.5
+        if s["key"] == "lab":                                 # batı yüzü Kontrol Merkezi'ne çok yakın: kuzeyden girilir
+            return cx, cz + s["d"] / 2 + 1.2
         if abs(cx) > abs(cz + 4):
             return cx - math.copysign(s["w"] / 2 + 1.2, cx), cz
         return cx, cz - math.copysign(s["d"] / 2 + 1.2, cz + 4)
@@ -226,6 +271,15 @@ class World:
         for st in self.structures:
             if self._in_chunk(st["x"], st["z"], i, j):
                 structure_mesh(big, st, self.h(st["x"], st["z"]), self.lights)
+        for a, b in TUNNELS:
+            sa, sb = self.structure(a), self.structure(b)
+            mx, mz = (sa["x"] + sb["x"]) / 2, (sa["z"] + sb["z"]) / 2
+            if self._in_chunk(mx, mz, i, j):
+                ra, rb = min(sa["w"], sa["d"]) / 2, min(sb["w"], sb["d"]) / 2
+                dx, dz = sb["x"] - sa["x"], sb["z"] - sa["z"]
+                L = math.hypot(dx, dz)
+                tube_mesh(big, sa["x"] + dx / L * (ra - 0.3), sa["z"] + dz / L * (ra - 0.3),
+                          sb["x"] - dx / L * (rb - 0.3), sb["z"] - dz / L * (rb - 0.3), self.h(mx, mz) + 0.95)
         return pack_faces(small.faces), pack_faces(big.faces)
 
 
@@ -256,8 +310,9 @@ def structure_mesh(m, s, y, lights):
     y0 = y + 0.15
     if k.startswith("hab"):
         r = min(w, d) / 2
-        m.cyl(cx, cz, y0, r, 1.0, WALL, seg=14, cap=False)
-        m.dome(cx, cz, y0 + 1.0, r, (222, 216, 206), seg=14, rings=5, window_ring=1)
+        m.cyl(cx, cz, y0, r, 1.0, WALL, seg=22, cap=False)
+        m.cyl(cx, cz, y0 + 0.95, r + 0.06, 0.12, (150, 154, 162), seg=22, cap=False)          # kubbe bileziği
+        m.dome(cx, cz, y0 + 1.0, r, (222, 216, 206), seg=22, rings=7, window_ring=2)
         m.box(cx, cz - r - 0.6, y0, 2.2, 1.6, 2.4, (200, 196, 190))        # hava kilidi
         m.panel([_v(cx - 0.6, y0 + 0.2, cz - r - 1.41), _v(cx + 0.6, y0 + 0.2, cz - r - 1.41),
                  _v(cx + 0.6, y0 + 2.0, cz - r - 1.41), _v(cx - 0.6, y0 + 2.0, cz - r - 1.41)], (60, 70, 86), emit=0.4)

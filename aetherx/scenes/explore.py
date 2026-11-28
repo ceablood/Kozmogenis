@@ -106,6 +106,18 @@ class ExploreScene(Scene):
             self.modules["npcs"] = Colonists(self.world, self.player, self.hour)
         except Exception as ex:
             log.error("mars.npcs", f"başlatılamadı: {ex}", ex)
+        from ..mars.speech import NpcSpeech
+        self.speech = self.modules["speech"] = NpcSpeech(self)
+        # NOVA görev olaylarını sesli bildirir (seslendirme kapalıysa robot bipleri)
+        from ..mars.missions import BY_ID as _BY
+        self._nova_subs = [
+            ("mission.completed", events.on("mission.completed", lambda ev: self.app.audio.speak(
+                tr("Tebrikler! «{0}» görevi tamamlandı.").format(tr(_BY[ev["id"]][1]))))),
+            ("mission.accepted", events.on("mission.accepted", lambda ev: self.app.audio.speak(
+                tr("Yeni görev: {0}.").format(tr(_BY[ev["id"]][1]))))),
+            ("rocket.launched", events.on("rocket.launched", lambda ev: self.app.audio.speak(
+                tr("Yörüngeye ulaştık. Harika bir uçuştu!")))),
+        ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
         rd = self.st.get("rover")
@@ -128,6 +140,9 @@ class ExploreScene(Scene):
     def exit(self):
         if getattr(self, "sound", None) is not None:
             self.sound.stop_all()
+        for name, fn in getattr(self, "_nova_subs", []):
+            events.off(name, fn)
+        self._nova_subs = []
         if self.player is not None and self.game.s:
             if self.mode == "rover":
                 self.exit_rover()
@@ -292,6 +307,7 @@ class ExploreScene(Scene):
         if kind == "npc":
             self.modules["npcs"].start_talk(obj)
             self.panel = {"kind": "npc", "obj": obj, "reply": None}
+            self.speech.say(obj, tr("Merhaba! Ben {0}. Bugün {1}.").format(obj.p.name.split()[0], tr(_desc_prev(obj))))
             self.app.audio.play("click", 0.6)
             self.rebuild()
             return True
@@ -400,6 +416,7 @@ class ExploreScene(Scene):
                                                  "desc": "Destekleyici yapay zekâ: yalnız sana verilen özetle öneri yapar, oyunu yönetmez."},
                       "lines": AD.suggest(snap) + AD.report(snap)}
         self.app.audio.play("ping", 0.5)
+        self.app.audio.speak(self.panel["lines"][0][1])            # NOVA önerisini sesli söyler
         self.rebuild()
 
     def close_panel(self):
@@ -477,6 +494,8 @@ class ExploreScene(Scene):
             events.emit("npc.task_with_player", target="energy", npc=a.id)
             self.game.earn(0, 5)
             self.panel["reply"] = ("sim", tr("Sağ ol! Birlikte daha hızlı oldu. Panellerin verimi geri geldi."))
+        if self.panel.get("reply"):
+            self.speech.say(a, self.panel["reply"][1])
         self.rebuild()
 
     def accept_offer(self):
@@ -484,6 +503,7 @@ class ExploreScene(Scene):
         if mid and self.missions.accept(mid):
             self.panel["offer"] = None
             self.panel["reply"] = ("sim", tr("Harika, kolay gelsin! Görev listene eklendi."))
+            self.speech.say(self.panel["obj"], self.panel["reply"][1])
         self.rebuild()
 
     def _can_sample(self, zn):
@@ -744,7 +764,7 @@ class ExploreScene(Scene):
             if a.hidden:
                 continue
             d = math.hypot(a.x - self.player.x, a.z - self.player.z)
-            if d > 14:
+            if d > (20 if getattr(self, "speech", None) and a.id in self.speech.bubbles else 14):
                 continue
             P = np.array((a.x, a.y + 2.1, a.z), np.float32) - eye
             z = float(P @ f)
@@ -753,7 +773,12 @@ class ExploreScene(Scene):
             sx, sy = cx + fpx * float(P @ r) / z, cy - fpx * float(P @ u) / z
             if not self._visible(eye, a.x, a.z):
                 continue                                      # yapının arkasındaki kişinin adı görünmez
+            bub = getattr(self, "speech", None) and self.speech.bubbles.get(a.id)
+            if bub and not (self.panel and self.panel.get("obj") is a):
+                self._bubble(surf, int(sx), int(sy) - 16, bub[0], a.p.col)
             al = int(255 * max(0.0, min(1.0, (14 - d) / 6)))
+            if al <= 0:
+                continue
             draw_text(surf, a.p.name.split()[0], (int(sx), int(sy)), 13, a.p.col, bold=True, anchor="midbottom", raw=True, alpha=al)
 
     def draw_flame(self, surf):
@@ -770,6 +795,19 @@ class ExploreScene(Scene):
             rr = int(fpx * (1.6 + a.throttle * 1.4) / zz) + 4
             draw_glow(surf, (int(sx), int(sy + rr * 0.6)), rr * 2, (255, 170, 80), 0.9)
             draw_glow(surf, (int(sx), int(sy + rr * 0.4)), rr, (255, 240, 200), 1.0)
+
+    def _bubble(self, surf, x, y, text, col):
+        from ..ui import wrap_text
+        lines = wrap_text(text, 14, 250, False, True)[:3]
+        w = 20 + max(len(ln) for ln in lines) * 7.6
+        w = int(min(272, w))
+        h = 12 + 19 * len(lines)
+        r = pygame.Rect(x - w // 2, y - h - 12, w, h)
+        pygame.draw.rect(surf, (14, 18, 30), r, 0, 10)
+        pygame.draw.rect(surf, col, r, 2, 10)
+        pygame.draw.polygon(surf, (14, 18, 30), [(x - 7, r.bottom - 1), (x + 7, r.bottom - 1), (x, r.bottom + 9)])
+        for k, ln in enumerate(lines):
+            draw_text(surf, ln, (r.x + 10, r.y + 6 + k * 19), 14, C["text"], raw=True)
 
     def _visible(self, eye, x, z):
         """Kameradan noktaya yatay görüş hattında yapı var mı (ızgara örneklemesi)."""
