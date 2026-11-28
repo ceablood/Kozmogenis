@@ -122,7 +122,7 @@ class Renderer:
         day = max(0.0, min(1.0, elev * 3 + 0.15))
         sun = _norm(np.array((math.cos(ang) * 0.8, max(0.06, elev), 0.35), F32))
         warm = max(0.0, 1 - abs(elev) * 2.5)
-        sun_col = np.array((1.0, 0.9 - 0.12 * warm, 0.8 - 0.2 * warm), F32) * (0.92 * day)
+        sun_col = np.array((1.0, 0.9 - 0.12 * warm, 0.8 - 0.2 * warm), F32) * (0.8 * day)
         night = np.array((0.07, 0.08, 0.14), F32)
         sky = np.array((0.56, 0.44, 0.36), F32) * (0.28 + 0.4 * day) + night * (1 - day)
         gnd = np.array((0.42, 0.22, 0.12), F32) * (0.25 + 0.35 * day) + night * 0.5 * (1 - day)
@@ -148,7 +148,8 @@ class Renderer:
         return s
 
     # ------------------------------------------------------------ çizim
-    def draw(self, surf, rect, hour, dynamic=(), shadow_casters=(), lights_on=True):
+    def draw(self, surf, rect, hour, dynamic=(), shadow_casters=(), lights_on=True, ao_dyn=()):
+        """ao_dyn: [(x, z, yarıçap)] — hareketli nesnelerin (oyuncu, NPC, rover) temas gölgesi."""
         q = QUALITY.get(i18n.PREFS.get("quality", "high"), QUALITY["high"])
         scale, view_d, rock_d, shadows = q
         w, h = max(64, int(rect.w * scale)), max(36, int(rect.h * scale))
@@ -206,8 +207,10 @@ class Renderer:
         tp = concat_packs(terr)
         self._draw_pass(v, tp, eye, f, r, u, fpx, cx, cy, sun, sun_col, sky, gnd, day, fog_col, objects=False)
         dyn = [p for p in dynamic if p is not None]
-        if shadows and day > 0.08 and sun[1] > 0.1:
-            self._shadows(v, [p for p in objs] + list(shadow_casters) + dyn, sun, eye, f, r, u, fpx, cx, cy, day)
+        if shadows:
+            cast = day > 0.08 and sun[1] > 0.1
+            self._shadows(v, ([p for p in objs] + list(shadow_casters) + dyn) if cast else [], sun, eye, f, r, u, fpx, cx, cy,
+                          day, ao_dyn, cast)
         op = concat_packs(objs + rocks_s + dyn)
         self._draw_pass(v, op, eye, f, r, u, fpx, cx, cy, sun, sun_col, sky, gnd, day, fog_col, objects=True)
         if lights_on and day < 0.6:                               # gece ışıkları
@@ -299,42 +302,71 @@ class Renderer:
         self.shade(self, v, pk, eye, f, r, u, fpx, cx, cy, sun, sun_col, sky, gnd, day, fog_col, objects=objects,
                    fog=self._fog)
 
-    def _shadows(self, v, packs, sun, eye, f, r, u, fpx, cx, cy, day):
-        """Güneş yönünde zemine izdüşen gölgeler. Yarım çözünürlüklü maskeye çizilip büyütülür (yumuşak kenar, ~4 kat
-        daha az piksel); zemine yapışık yüzler (taban plakaları, rampa) gölge üretmez."""
-        pk = concat_packs([p for p in packs if p is not None])
-        if pk is None:
-            return
-        P, n, cnt = pk["P"], pk["n"], pk["cnt"]
-        cen = pk["cen"]
-        lit = (n @ sun) > 0.02
-        d = np.hypot(cen[:, 0] - eye[0], cen[:, 2] - eye[2])
-        lit &= d < 55
-        lit &= (P[:, :, 1].max(1) - self.world.height(cen[:, 0], cen[:, 2])) > 0.35     # yerden yükselen yüzler
-        P, cnt = P[lit], cnt[lit]
-        if not len(P):
-            return
-        flat = P.reshape(-1, 3)
-        g = self.world.height(flat[:, 0], flat[:, 2])
-        t = (flat[:, 1] - g) / max(0.06, float(sun[1]))
-        G = flat - sun[None, :] * t[:, None]
-        G[:, 1] = self.world.height(G[:, 0], G[:, 2]) + 0.03
+    def _shadows(self, v, packs, sun, eye, f, r, u, fpx, cx, cy, day, ao_dyn=(), cast=True):
+        """Gölge maskesi (yarım çözünürlük, büyütülünce yumuşak kenar), çarpımsal karartma:
+          * Güneş gölgeleri: güneşe bakan, yerden yükselen yüzlerin güneş yönünde zemine izdüşümü. Güneş alçaldıkça
+            gölge uzar ve açılır (dağınık gökyüzü ışığı payı artar — Mars'ta tozlu hava gölgeyi yumuşatır).
+          * Temas gölgesi (ortam kapatma, AO): yapıların tabanı ve hareketli nesnelerin altı, gece de görünür.
+        Uzak gölgeler daha yumuşak: maske iki kademede (yakın/uzak) çizilmez, bulanıklık büyütmeden gelir."""
         hs = 0.5
-        _x, _y, z, sx, sy = self.project(G, eye, f, r, u, fpx * hs, cx * hs, cy * hs)
-        z, sx, sy = z.reshape(-1, 4), sx.reshape(-1, 4), sy.reshape(-1, 4)
-        ok = z.min(1) > 0.3
         w, h = v.get_size()
         hw, hh = max(2, int(w * hs)), max(2, int(h * hs))
         m = getattr(self, "_mask_h", None)
         if m is None or m.get_size() != (hw, hh):
             m = self._mask_h = pygame.Surface((hw, hh))
         m.fill((255, 255, 255))
-        k = int(255 * (1 - 0.5 * day))
-        col = (k, k, min(255, k + 20))
-        PT = np.stack((sx, sy), -1)[ok].tolist()
-        C = cnt[ok].tolist()
         poly = pygame.draw.polygon
-        for j in range(len(PT)):
-            poly(m, col, PT[j][:C[j]])
+        fh, cxh, cyh = fpx * hs, cx * hs, cy * hs
+        # 1) temas gölgeleri (önce, açık ton; güneş gölgesi üstüne biner). Bütün halkalar tek seferde: bir yükseklik +
+        #    bir izdüşüm çağrısı (her halka için ayrı çağrı ~5 ms tutuyordu)
+        ao_k = int(255 * (1 - (0.36 + 0.1 * (1 - day))))
+        rings = []
+        for s in self.world.structures:
+            if s["key"] != "pad" and math.hypot(s["x"] - eye[0], s["z"] - eye[2]) <= 70:
+                rings.append((s["x"], s["z"], s["w"] * 0.56 + 0.7, s["d"] * 0.56 + 0.7, (ao_k, ao_k, min(255, ao_k + 10))))
+        for x, z, rad in ao_dyn:
+            if math.hypot(x - eye[0], z - eye[2]) <= 45:
+                rings.append((x, z, rad, rad, (ao_k - 20, ao_k - 20, ao_k - 10)))
+        if rings:
+            n_ = 14
+            a = np.linspace(0, math.tau, n_, endpoint=False)
+            R = np.array([q[:4] for q in rings], F32)
+            X = (R[:, 0:1] + np.cos(a)[None, :] * R[:, 2:3]).ravel()
+            Z = (R[:, 1:2] + np.sin(a)[None, :] * R[:, 3:4]).ravel()
+            G = np.stack((X, self.world.height(X, Z) + 0.04, Z), -1).astype(F32)
+            _x, _y, zz, sx, sy = self.project(G, eye, f, r, u, fh, cxh, cyh)
+            zz, sx, sy = zz.reshape(-1, n_), sx.reshape(-1, n_), sy.reshape(-1, n_)
+            pts = np.stack((sx, sy), -1).tolist()
+            ok = (zz.min(1) > 0.3).tolist()
+            for k_, q in enumerate(rings):
+                if ok[k_]:
+                    poly(m, q[4], pts[k_])
+        # 2) güneş gölgeleri
+        pk = concat_packs([p for p in packs if p is not None]) if cast else None
+        if pk is not None:
+            P, n, cnt = pk["P"], pk["n"], pk["cnt"]
+            cen = pk["cen"]
+            lit = (n @ sun) > 0.02
+            d = np.hypot(cen[:, 0] - eye[0], cen[:, 2] - eye[2])
+            lit &= d < 55
+            lit &= (P[:, :, 1].max(1) - self.world.height(cen[:, 0], cen[:, 2])) > 0.35     # yerden yükselen yüzler
+            P, cnt = P[lit], cnt[lit]
+            if len(P):
+                flat = P.reshape(-1, 3)
+                g = self.world.height(flat[:, 0], flat[:, 2])
+                t = (flat[:, 1] - g) / max(0.06, float(sun[1]))
+                G = flat - sun[None, :] * t[:, None]
+                G[:, 1] = self.world.height(G[:, 0], G[:, 2]) + 0.03
+                _x, _y, z, sx, sy = self.project(G, eye, f, r, u, fh, cxh, cyh)
+                z, sx, sy = z.reshape(-1, 4), sx.reshape(-1, 4), sy.reshape(-1, 4)
+                ok = z.min(1) > 0.3
+                elev = min(1.0, float(sun[1]) * 2.2 + 0.25)              # alçak güneş: daha açık gölge
+                dark = 0.52 * day * elev
+                k = int(255 * (1 - dark))
+                col = (k, k, min(255, k + 24))                             # gölgede gökyüzü ışığı: hafif soğuk ton
+                PT = np.stack((sx, sy), -1)[ok].tolist()
+                C = cnt[ok].tolist()
+                for j in range(len(PT)):
+                    poly(m, col, PT[j][:C[j]], 0)
         pygame.transform.smoothscale(m, (w, h), self.mask)
         v.blit(self.mask, (0, 0), special_flags=pygame.BLEND_MULT)

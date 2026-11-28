@@ -24,7 +24,7 @@ GRAV = 3.71
 SAND = (164, 108, 76)
 SAND2 = (136, 88, 62)
 DARK = (98, 64, 48)
-WALL = (214, 208, 198)
+WALL = (204, 198, 188)
 TRIM = (72, 80, 96)
 STEEL = (150, 156, 166)
 GLASS = (70, 110, 150)
@@ -257,7 +257,7 @@ def structure_mesh(m, s, y, lights):
     if k.startswith("hab"):
         r = min(w, d) / 2
         m.cyl(cx, cz, y0, r, 1.0, WALL, seg=14, cap=False)
-        m.dome(cx, cz, y0 + 1.0, r, (236, 232, 224), seg=14, rings=5, window_ring=1)
+        m.dome(cx, cz, y0 + 1.0, r, (222, 216, 206), seg=14, rings=5, window_ring=1)
         m.box(cx, cz - r - 0.6, y0, 2.2, 1.6, 2.4, (200, 196, 190))        # hava kilidi
         m.panel([_v(cx - 0.6, y0 + 0.2, cz - r - 1.41), _v(cx + 0.6, y0 + 0.2, cz - r - 1.41),
                  _v(cx + 0.6, y0 + 2.0, cz - r - 1.41), _v(cx - 0.6, y0 + 2.0, cz - r - 1.41)], (60, 70, 86), emit=0.4)
