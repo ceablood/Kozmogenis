@@ -10,13 +10,13 @@ Hedef bilgisayar (V30 §27): AMD Ryzen 5, 16 GB RAM, **dahili** AMD Radeon, ~198
 | 2 | **Visual Studio 2022 Community** | 15-25 GB | İş yükleri: *Desktop development with C++*, *Game development with C++*; bileşen: Windows 10/11 SDK, MSVC v143 |
 | 3 | **Git for Windows** | 0.3 GB | |
 | 4 | **Claude masaüstü uygulaması** | — | Aynı hesapla giriş yap |
-| 5 | Repo klonu | — | `git clone https://github.com/ceablood/Nasa-space-apps` (ör. `C:\Projeler\`) |
+| 5 | Repo klonu | — | `git clone https://github.com/ceablood/Kozmogenis` (ör. `C:\Projeler\`) |
 
 Toplam ~80-90 GB; 198 GB boş alan yeterli (derleme ara dosyaları için ~30 GB pay kalır).
 
 ## Oturumu bu sohbete bağlama
 
-1. Claude masaüstü uygulaması → **Settings → Claude Code → Remote Control** → proje klasörünü (`Nasa-space-apps`) ekle.
+1. Claude masaüstü uygulaması → **Settings → Claude Code → Remote Control** → proje klasörünü (`Kozmogenis`) ekle.
 2. Bu sohbete dön ve "bağladım" yaz. Klasöre erişim isteği çıkınca onayla.
 3. Bundan sonra derleme, hata düzeltme, paketleme ve testleri doğrudan o bilgisayarda yürütürüm.
 

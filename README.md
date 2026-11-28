@@ -1,6 +1,12 @@
 # AETHER-X · Uzay Ajansı Komuta Simülasyonu
 
-## ▶ Tarayıcıda oyna: https://ceablood.github.io/Nasa-space-apps/
+> **Depo taşındı (28.11.2026):** AETHER-X'in geliştirmesi artık bu depoda (`ceablood/Kozmogenis`) sürüyor.
+> Eski depo `ceablood/Nasa-space-apps` tüm geçmişiyle buraya aktarıldı ve arşivlendi.
+
+
+## ▶ Tarayıcıda oyna: https://ceablood.github.io/Kozmogenis/
+
+> Bu adres, depo herkese açık yapılıp (ya da GitHub Pro/Team planında) Settings → Pages → Source: **GitHub Actions** seçildiğinde yayına girer. O zamana kadar eski adres (https://ceablood.github.io/Nasa-space-apps/) son sürümü (3.12) göstermeye devam eder.
 
 Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 3D web sürümü kaldırıldı; ayrıntı ve geri
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
@@ -298,7 +304,7 @@ testler [`tests/test_life_audio.py`](tests/test_life_audio.py) (25 test; CI: `AE
 
 ## ▶ Tarayıcıda oyna
 
-**https://ceablood.github.io/Nasa-space-apps/**
+**https://ceablood.github.io/Kozmogenis/**
 
 Kurulum gerekmez. Sayfa açılınca yükleme ekranı gelir: Python, pygame ve numpy tarayıcıya iner (ilk açılışta
 ~20 MB), sonra oyunun görselleri hazırlanır ve oyun başlar. Ses için ekrana bir kez tıklaman istenir.
