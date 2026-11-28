@@ -883,8 +883,9 @@ class Tabs(Widget):
 
 
 class TextInput(Widget):
-    def __init__(self, rect, text="", placeholder="", max_len=28, on_submit=None, accent=None, size=34):
+    def __init__(self, rect, text="", placeholder="", max_len=28, on_submit=None, accent=None, size=34, masked=False):
         super().__init__(rect)
+        self.masked = masked            # anahtar/parola: ekranda yalnız son 4 karakter görünür
         self.text = text
         self.placeholder = placeholder
         self.max_len = max_len
@@ -913,6 +914,15 @@ class TextInput(Widget):
                 self.text = self.text[:-1]
                 UI.sound("type")
                 return True
+            if e.key == pygame.K_v and (e.mod & pygame.KMOD_CTRL or e.mod & pygame.KMOD_META):   # yapıştır
+                try:
+                    clip = pygame.scrap.get_text() if hasattr(pygame.scrap, "get_text") else ""
+                except Exception:
+                    clip = ""
+                if clip:
+                    self.text = (self.text + clip.strip())[:self.max_len]
+                    UI.sound("type")
+                return True
             if e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 if self.on_submit:
                     self.on_submit(self.text)
@@ -927,7 +937,8 @@ class TextInput(Widget):
         r = self.rect.move(int(math.sin(self.t * 60) * 6 * self.shake), 0)
         glass_panel(surf, r, self.accent, 200, 14, glow=True, strong=self.active)
         if self.text:
-            trc = draw_text(surf, self.text, (r.x + 24, r.centery), self.size, C["text"], bold=True,
+            shown = ("•" * min(12, max(0, len(self.text) - 4)) + self.text[-4:]) if self.masked else self.text
+            trc = draw_text(surf, shown, (r.x + 24, r.centery), self.size, C["text"], bold=True,
                             anchor="midleft", glow=self.accent, raw=True, max_w=r.w - 48)
             cx = trc.right + 4
         else:

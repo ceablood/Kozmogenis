@@ -131,6 +131,11 @@ class Game:
                 json.dump(self.s, f, ensure_ascii=False, indent=1)
             tmp.replace(SAVE_FILE)
             self.save_error = None
+            try:                                      # bulut modülü bu olayı dinler (oyun buluttan habersizdir)
+                from .core import events as _ev
+                _ev.emit("game.saved")
+            except Exception:
+                pass
             try:                                      # bu cihazın sıralamasını güncelle
                 from . import online
                 online.local_update(self)

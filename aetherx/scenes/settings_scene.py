@@ -304,6 +304,24 @@ class SettingsScene(Scene):
         y = self.row("Ana menü", "Kampanya kaydedilir ve ana menüye dönülür.")
         b = self.add(Button((CX, y + 6, 440, 38), "ANA MENÜYE DÖN", self.to_menu, accent=C["cyan"], icon="home", size=14))
         b.set_enabled(has, "Açık bir kampanya yok")
+        from ..core.api import API, INTERVAL_CHOICES
+        live = sum(1 for x in API.status() if x["origin"] == "live")
+        self.choice("Canlı veri yenileme", tr("NASA, TÜBİTAK, TÜİK verileri bu aralıkla, yalnız kullanılıyorsa yenilenir. Şu an canlı: {0}/{1} kaynak.")
+                    .format(live, len(API.sources)),
+                    [(m, f"{m} dk") for m in INTERVAL_CHOICES], int(SET.get("api_interval_min")),
+                    lambda v: (SET.set("api_interval_min", v), self.changed()), 80)
+        from ..core.cloud import CLOUD
+        from ..core import keys as _keys
+        self.toggle("Bulut kaydı (GitHub)", tr(CLOUD.status()[0]).format(CLOUD.status()[1]), bool(SET.get("cloud_on")), self.set_cloud)
+        y = self.row("GitHub anahtarı", "Yalnız 'gist' yetkili kişisel erişim anahtarı. Bu cihazda saklanır, oyun dosyalarına yazılmaz.")
+        self.tok_input = self.add(TextInput((CX, y + 4, 330, 42), _keys.get("github") or "", "ghp_… / github_pat_…", 120,
+                                            on_submit=self.set_token, accent=C["cyan"], size=15, masked=True))
+        self.add(Button((CX + 340, y + 6, 100, 38), "KAYDET", lambda: self.set_token(self.tok_input.text), accent=C["cyan"], size=13))
+        y = self.row("Bulutla eşitle", "Kampanya, ayarlar ve son API verileri buluta gönderilir; bulutta daha yeni kayıt varsa yüklenebilir.")
+        b = self.add(Button((CX, y + 6, 215, 38), "ŞİMDİ GÖNDER", self.cloud_push, accent=C["green"], icon="save", size=13))
+        b.set_enabled(bool(SET.get("cloud_on") and _keys.get("github") and has), "Bulut kapalı, anahtar yok ya da kampanya yok")
+        b = self.add(Button((CX + 225, y + 6, 215, 38), "BULUTTAN YÜKLE", CLOUD.pull, accent=C["gold"], size=13))
+        b.set_enabled(bool(CLOUD.remote_newer), "Bulutta daha yeni bir kayıt yok")
         y = self.row("Ayarları sıfırla", "Görüntü, ses, oyun ve erişilebilirlik ayarları varsayılana döner (kampanya etkilenmez).")
         self.add(Button((CX, y + 6, 440, 38), "EMİN MİSİN? TEKRAR TIKLA" if self.confirm == "reset" else "VARSAYILANLARA DÖN",
                         self.reset, accent=C["orange"], size=14))
@@ -312,6 +330,26 @@ class SettingsScene(Scene):
                             accent=C["red"], icon="cross", size=14, style="danger"))
         b.set_enabled(has or self.game.has_save(), "Kayıt yok")
         b.pulse = self.confirm == "delete"
+
+    def set_cloud(self, v):
+        from ..core.cloud import CLOUD
+        SET.set("cloud_on", bool(v))
+        if v:
+            CLOUD.connect()
+        self.changed()
+
+    def set_token(self, t):
+        from ..core import keys as _keys
+        from ..core.cloud import CLOUD
+        _keys.put("github", t.strip())
+        self.app.toast("Anahtar bu cihaza kaydedildi" if t.strip() else "Anahtar silindi", "cyan", "save")
+        if t.strip() and SET.get("cloud_on"):
+            CLOUD.connect()
+        self.changed()
+
+    def cloud_push(self):
+        ok = self.game.save()                       # yerel kayıt -> "game.saved" -> bulut kuyruğu
+        self.app.toast("Kaydedildi, buluta gönderiliyor" if ok else "Yerel kayıt başarısız", "green" if ok else "red", "save")
 
     def save_now(self):
         ok = self.game.save()
