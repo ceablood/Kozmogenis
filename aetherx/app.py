@@ -48,11 +48,12 @@ SCENES = {
     "life": ("life", "LifeScene"),
     "settings": ("settings_scene", "SettingsScene"),
     "leaderboard": ("leaderboard", "LeaderboardScene"),
+    "explore": ("explore", "ExploreScene"),
 }
 
 NAV = [
     ("base", "ÜS", "home"), ("hangar", "HANGAR", "wrench"), ("research", "AR-GE", "flask"),
-    ("crew", "EKİP", "astro"), ("colony", "KOLONİ", "flag"), ("quests", "GÖREV", "chart"),
+    ("crew", "EKİP", "astro"), ("explore", "MARS", "planet"), ("colony", "KOLONİ", "flag"), ("quests", "GÖREV", "chart"),
     ("solar", "ATLAS", "planet"), ("life", "YAŞAM", "flask"), ("nova", "NOVA", "nova"), ("agency", "AJANS", "settings"),
 ]
 
@@ -122,8 +123,61 @@ class App:
         self._build_nav()
         self.fullscreen = False
         SET.apply_audio(self)
+        self._init_core()
         self.go("intro", instant=True)
         self.start_loading()
+
+    # --------------------------------------------------------------- çekirdek modüller
+    def _init_core(self):
+        """API yöneticisi ve bulut modülü kaydolur; her karede korumalı güncellenir (bkz. core/modules.py)."""
+        from .core import modules, events, log
+        from .core.api import API
+        from .core.cloud import CLOUD
+        from .nova_ai import live as _live  # noqa: F401  (NASA/TÜBİTAK kaynaklarını API'ye kaydeder)
+        modules.register("api", API)
+        modules.register("cloud", CLOUD)
+        CLOUD.payload_fn = self._cloud_payload
+        CLOUD.apply_fn = self._cloud_apply
+        events.on("game.saved", lambda ev: CLOUD.push())
+        events.on("cloud.remote_newer", lambda ev: self.toast(tr("Bulutta daha yeni bir kayıt var: AYARLAR > VERİ"), "cyan", "save"))
+        self.scene_errors = 0
+        if CLOUD.enabled():
+            CLOUD.connect()
+        log.info("app", "çekirdek modüller hazır")
+
+    def _scene_failed(self, where, ex):
+        from .core import log
+        self.scene_errors = getattr(self, "scene_errors", 0) + 1
+        log.error("scene." + str(self.scene_name), f"{where}: {ex}", ex)
+        if self.scene_errors >= 3 and not self.trans.active:   # sürekli hata: güvenli ekrana dön
+            self.scene_errors = 0
+            safe = "base" if self.game.s and self.scene_name != "base" else "intro"
+            self.toast(tr("Ekran hatası günlüğe yazıldı; güvenli ekrana dönüldü"), "red", "cross")
+            try:
+                self.go(safe, instant=True)
+            except Exception as ex2:
+                log.error("app", f"güvenli ekrana dönülemedi: {ex2}", ex2)
+
+    def _cloud_payload(self):
+        from .core.api import API
+        return {"game": self.game.s or {}, "settings": dict(i18n.PREFS.get("settings") or {}),
+                "api": {"status": API.status(), "cache": {k: v[0] for k, v in API.data.items()}}}
+
+    def _cloud_apply(self, d):
+        """Buluttaki kaydı yerel kayda yazar ve kampanyayı yeniden yükler (oyuncu onayıyla)."""
+        import json as _json
+        from .config import SAVE_DIR, SAVE_FILE
+        SAVE_DIR.mkdir(parents=True, exist_ok=True)
+        with open(SAVE_FILE, "w", encoding="utf-8") as f:
+            _json.dump(d["game"], f, ensure_ascii=False)
+        st = d.get("settings")
+        if isinstance(st, dict):
+            keep = {k: i18n.PREFS.get("settings", {}).get(k) for k in ("cloud_on", "cloud_gist")}
+            i18n.PREFS["settings"] = dict(st, **{k: v for k, v in keep.items() if v is not None})
+            i18n.save_prefs()
+        if self.game.load():
+            self.on_game_ready()
+            self.toast(tr("Buluttaki kayıt yüklendi"), "green", "save")
 
     # --------------------------------------------------------------- yükleme
     def start_loading(self):
@@ -328,7 +382,7 @@ class App:
         self.nav_buttons = []
         x = W - 24
         for key, label, icon in reversed(NAV):
-            w = 80
+            w = 76
             x -= w + 3
             b = Button((x, 10, w, 44), label, (lambda k=key: self.go(k)), icon=icon, size=12, style="tab",
                        tooltip=None, data=key)
@@ -562,8 +616,15 @@ class App:
         self.audio.update(dt)
         self.bus.t += dt
         self.cae.update(dt)
+        from .core import modules as _mods, events as _ev
+        _mods.update_all(dt)                  # API, bulut ve öteki modüller: hata verirse yalıtılır
+        _ev.pump()
         if self.scene:
-            self.scene.update(dt)
+            try:
+                self.scene.update(dt)
+                self.scene_errors = 0
+            except Exception as ex:           # bir ekranın hatası oyunu çökertmez: günlüğe yazılır, üsse dönülür
+                self._scene_failed("update", ex)
         if self.scene and self.scene.show_topbar and g.s:
             for b in self.nav_buttons:
                 b.update(dt)
@@ -582,7 +643,11 @@ class App:
             return
         surf = self.screen
         if self.scene:
-            self.scene.draw(surf)
+            try:
+                self.scene.draw(surf)
+            except Exception as ex:
+                self._scene_failed("draw", ex)
+                surf.fill((6, 8, 18))
             cinema.bloom(surf, i18n.quality().get("bloom", 0.6) * self.scene.bloom_k)
             if self.scene.show_topbar and self.game.s:
                 self.draw_topbar(surf)

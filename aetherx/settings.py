@@ -32,8 +32,13 @@ DEFAULTS = {
     "autosave_min": 3,        # app.App: dakikada bir otomatik kayıt (0 = yalnız olaylarda)
     "game_speed": 1.0,        # game.Game.update: oyun saatinin hızı (ekonomi, günlük olaylar)
     "lb_url": "",             # online.py: çevrimiçi sıralama sunucusu (anahtarsız); boş = yalnız yerel
+    # veri ve bulut
+    "api_interval_min": 5,    # core/api.py: canlı veri kaynaklarının yenilenme aralığı (dakika)
+    "cloud_on": False,        # core/cloud.py: GitHub Gist bulut kaydı (anahtar ayrıca, cihazda saklanır)
+    "cloud_gist": "",         # core/cloud.py: oyuncunun bulut kaydını tutan gizli gist'in kimliği
     # ses
     "audio": {"enabled": True, "master": 1.0, "music": 0.55, "sfx": 0.8, "amb": 0.8, "ui": 0.8, "voice": 0.8, "tts": True,
+              "vehicle": 0.8, "npc": 0.7, "alert": 0.9,
               "mute_unfocused": True},
 }
 

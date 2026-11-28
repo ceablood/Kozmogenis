@@ -70,7 +70,7 @@ class NovaRoomScene(Scene):
         self.ai = NovaAI(g, self.app.nova, mind)
         self.thinking = None
         for k in ("cad", "exo", "eonet", "sentry", "fireball", "tubitak"):   # canlı veriyi önceden iste (masaüstü: arka plan)
-            NL.LIVE.refresh(k)
+            NL.LIVE.get(k)
         from ..nova_ai import tuik as _TU
         _TU.refresh_live()                            # TÜİK portalı (masaüstü; 6 saatte bir)
         if NE._NET is None and not NL.WEB:            # sinir ağını arka planda eğit (ilk soru takılmasın)

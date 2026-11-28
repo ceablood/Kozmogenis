@@ -774,4 +774,8 @@ T = {
         "Source : portail des statistiques démographiques du TÜİK, données en direct ({0}).",
         "Fuente: portal de estadísticas de población de TÜİK, datos en vivo ({0}).",
         "Источник: портал демографической статистики TÜİK, данные в реальном времени ({0})."),
+    "({0}, last live data saved on this device, {1})": ("({0}, zuletzt auf diesem Gerät gespeicherte Live-Daten, {1})",
+                                                       "({0}, dernières données en direct enregistrées sur cet appareil, {1})",
+                                                       "({0}, últimos datos en vivo guardados en este dispositivo, {1})",
+                                                       "({0}, последние живые данные, сохранённые на устройстве, {1})"),
 }

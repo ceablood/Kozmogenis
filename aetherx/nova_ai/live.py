@@ -19,8 +19,6 @@ import json
 import re
 import os
 import sys
-import threading
-import time
 from .tx import pick as _pick
 
 WEB = sys.platform == "emscripten"
@@ -28,7 +26,6 @@ _SNAP_PATH = os.path.join(os.path.dirname(__file__), "data", "nasa_snapshot.json
 _TB_PATH = os.path.join(os.path.dirname(__file__), "data", "tubitak_rss.json")
 _SNAP = None
 _TB = None
-TTL = 30 * 60
 
 
 def snapshot():
@@ -141,84 +138,27 @@ def _parse(kind, raw):
     return None
 
 
-class Live:
-    def __init__(self):
-        self.data = {}           # kind -> (veri, zaman, "live")
-        self.busy = set()
-        self.err = {}
-        self._web = {}
-
-    def get(self, kind):
-        """(veri, kaynak etiketi 'live'|'snapshot', tarih) — eksikse anlık görüntü; arka planda tazelemeyi tetikler."""
-        have = self.data.get(kind)
-        if not have or time.time() - have[1] > TTL:
-            self.refresh(kind)
-        if have:
-            return have[0], "live", time.strftime("%Y-%m-%d %H:%M", time.localtime(have[1]))
-        if kind == "tubitak":
-            s = tubitak_snapshot()
-            return {"items": s["items"]}, "snapshot", s["fetched"]
-        s = snapshot()
-        snap = {"cad": lambda: s["cad"], "exo": lambda: {"planets": s["exoplanets"]["planets"], "hosts": s["exoplanets"]["hosts"]},
-                "eonet": lambda: s["eonet"], "sentry": lambda: s["sentry"], "fireball": lambda: s["fireball"]}[kind]()
-        return snap, "snapshot", s.get(kind + "_fetched", s["fetched"])
-
-    def refresh(self, kind):
-        if kind in self.busy or (WEB and kind not in WEB_OK):
-            return
-        self.busy.add(kind)
-        url = URLS[kind]()
-        if WEB:
-            try:
-                import platform as _pf
-                tag = f"__aetherx_live_{kind}"
-                _pf.window.eval(f"window.{tag}=null;fetch({json.dumps(url)}).then(r=>r.text())"
-                                f".then(t=>{{window.{tag}={{ok:true,t:t}}}}).catch(e=>{{window.{tag}={{ok:false,t:String(e)}}}});")
-                self._web[kind] = (tag, time.time())
-            except Exception as ex:
-                self.err[kind] = str(ex)[:100]
-                self.busy.discard(kind)
-            return
-
-        def work():
-            try:
-                import urllib.request
-                req = urllib.request.Request(url, headers={"User-Agent": "aetherx-game"})
-                with urllib.request.urlopen(req, timeout=15) as r:
-                    self.data[kind] = (_parse(kind, r.read().decode("utf-8")), time.time())
-                    self.err.pop(kind, None)
-            except Exception as ex:
-                self.err[kind] = str(ex)[:100]
-            finally:
-                self.busy.discard(kind)
-        threading.Thread(target=work, daemon=True).start()
-
-    def poll(self):
-        """Tarayıcıda her karede çağrılır: tamamlanan fetch sonuçlarını alır."""
-        if not self._web:
-            return
-        import platform as _pf
-        for kind, (tag, t0) in list(self._web.items()):
-            try:
-                v = getattr(_pf.window, tag)
-                if v is not None and v is not False:
-                    if bool(v.ok):
-                        self.data[kind] = (_parse(kind, str(v.t)), time.time())
-                    else:
-                        self.err[kind] = str(v.t)[:100]
-                    del self._web[kind]
-                    self.busy.discard(kind)
-                elif time.time() - t0 > 15:
-                    self.err[kind] = "timeout"
-                    del self._web[kind]
-                    self.busy.discard(kind)
-            except Exception as ex:
-                self.err[kind] = str(ex)[:100]
-                del self._web[kind]
-                self.busy.discard(kind)
+def _snap(kind):
+    """Oyunla gelen tarihli anlık görüntü: (veri, tarih)."""
+    if kind == "tubitak":
+        s = tubitak_snapshot()
+        return {"items": s["items"]}, s["fetched"]
+    s = snapshot()
+    val = {"cad": lambda: s["cad"], "exo": lambda: {"planets": s["exoplanets"]["planets"], "hosts": s["exoplanets"]["hosts"]},
+           "eonet": lambda: s["eonet"], "sentry": lambda: s["sentry"], "fireball": lambda: s["fireball"]}[kind]()
+    return val, s.get(kind + "_fetched", s["fetched"])
 
 
-LIVE = Live()
+LABELS = {"cad": "JPL yakın geçişler", "exo": "Ötegezegen Arşivi", "eonet": "EONET doğa olayları",
+          "sentry": "JPL Sentry çarpma riski", "fireball": "JPL Fireball bolidler", "tubitak": "TÜBİTAK duyuruları"}
+
+# Bütün kaynaklar merkezi API yöneticisine kaydolur (core/api.py): yenileme aralığı, doğrulama, önbellek orada.
+from ..core.api import API, Source  # noqa: E402
+for _k, _u in URLS.items():
+    if _k not in API.sources:
+        API.register(Source(_k, _u, (lambda raw, k=_k: _parse(k, raw)), provider=SOURCE[_k], web_ok=_k in WEB_OK,
+                            snapshot=(lambda k=_k: _snap(k)), label=LABELS[_k]))
+LIVE = API
 
 AU_KM = 149597870.7
 LD_KM = 384400.0
@@ -227,6 +167,8 @@ LD_KM = 384400.0
 def _stamp(tag, when, tr_, src="NASA"):
     if tag == "live":
         return _pick(tr_, f"({src}, canlı veri, {when})", f"({src}, live data, {when})")
+    if tag == "cache":
+        return _pick(tr_, f"({src}, cihazda saklanan son canlı veri, {when})", f"({src}, last live data saved on this device, {when})")
     return _pick(tr_, f"({src}, oyunla gelen {when} tarihli anlık görüntü)", f"({src}, bundled snapshot from {when})")
 
 

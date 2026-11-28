@@ -87,7 +87,7 @@ class SettingsScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.rows = []
-        self.row_h = 56 if self.cat == "audio" else ROW     # SES sayfası 10 satır: panele sığsın diye sık
+        self.row_h = 46 if self.cat == "audio" else ROW     # SES sayfası 12 satır: panele sığsın diye sık
         for i, (k, lab, ic) in enumerate(CATS):
             b = self.add(Button((40, PY + i * 58, 270, 50), lab, (lambda k=k: self.set_cat(k)), accent=C["violet"], icon=ic, size=15,
                                 style="tab"))
@@ -195,8 +195,11 @@ class SettingsScene(Scene):
         self.toggle("Ses ve müzik", "Bütün sesleri aç / kapat.", a["enabled"], lambda v: self.set_audio("enabled", v, True))
         for key, lab, desc, col in (("master", "Ana ses", "Bütün seslerin ortak düzeyi.", C["violet"]),
                                     ("music", "Müzik", "Sahne müzikleri ve dinamik müzik.", C["cyan"]),
-                                    ("sfx", "Efektler", "Fırlatma, patlama, iniş, keşif sesleri.", C["orange"]),
+                                    ("sfx", "Etkileşim ve efektler", "Numune, görev, fırlatma, patlama, iniş, keşif sesleri.", C["orange"]),
                                     ("amb", "Ortam", "Rüzgâr, okyanus, üs ve kabin uğultusu, canlı sesleri.", C["green"]),
+                                    ("vehicle", "Araçlar", "Rover motoru, çarpma, roket kalkışı.", C["red"]),
+                                    ("npc", "NPC sesleri", "Kolonistlerin iş sesleri (yakındaysa, konuma göre).", C["lime"]),
+                                    ("alert", "Uyarılar", "Oksijen, batarya, geri sayım ve arıza uyarıları.", C["magenta"]),
                                     ("ui", "Arayüz", "Düğme tıklamaları ve bildirimler.", C["gold"]),
                                     ("voice", "NOVA sesi", "NOVA'nın seslendirme düzeyi.", C["pink"])):
             self.slider(lab, desc, a[key], (lambda v, k=key: self.set_audio(k, round(v, 2))), color=col)
@@ -204,12 +207,12 @@ class SettingsScene(Scene):
         self.toggle("Seslendirme", tr(_voice.get().status()), a.get("tts", True), lambda v: self.set_audio("tts", v, True))
         self.toggle("Arka planda sustur", "Pencere odağını kaybedince ses duraklar.", a["mute_unfocused"],
                     lambda v: self.set_audio("mute_unfocused", v, True))
-        y = self.row("Ses testi", "Ayarları dinleyerek dene.")
+        # ses testi düğmeleri başlık satırında (sayfada 12 ayar satırı var)
         for i, (lab, fn) in enumerate((("EFEKT", lambda: self.app.audio.play("success")),
                                        ("ARAYÜZ", lambda: self.app._ui_sound("click")),
                                        ("NOVA", lambda: self.app.audio.speak(tr("Merhaba, ben NOVA. Seslendirme ayarların hazır."))),
                                        ("ORTAM", lambda: self.app.audio.play("whoosh")))):
-            self.add(Button((CX + i * 112, y + 6, 104, 38), lab, fn, accent=C["cyan"], size=13))
+            self.add(Button((PX + 150 + i * 98, PY + 16, 92, 34), lab, fn, accent=C["cyan"], size=12))
 
     def set_audio(self, k, v, rebuild=False):
         SET.set_audio(k, v, save=rebuild)
@@ -304,6 +307,24 @@ class SettingsScene(Scene):
         y = self.row("Ana menü", "Kampanya kaydedilir ve ana menüye dönülür.")
         b = self.add(Button((CX, y + 6, 440, 38), "ANA MENÜYE DÖN", self.to_menu, accent=C["cyan"], icon="home", size=14))
         b.set_enabled(has, "Açık bir kampanya yok")
+        from ..core.api import API, INTERVAL_CHOICES
+        live = sum(1 for x in API.status() if x["origin"] == "live")
+        self.choice("Canlı veri yenileme", tr("NASA, TÜBİTAK, TÜİK verileri bu aralıkla, yalnız kullanılıyorsa yenilenir. Şu an canlı: {0}/{1} kaynak.")
+                    .format(live, len(API.sources)),
+                    [(m, f"{m} dk") for m in INTERVAL_CHOICES], int(SET.get("api_interval_min")),
+                    lambda v: (SET.set("api_interval_min", v), self.changed()), 80)
+        from ..core.cloud import CLOUD
+        from ..core import keys as _keys
+        self.toggle("Bulut kaydı (GitHub)", tr(CLOUD.status()[0]).format(CLOUD.status()[1]), bool(SET.get("cloud_on")), self.set_cloud)
+        y = self.row("GitHub anahtarı", "Yalnız 'gist' yetkili kişisel erişim anahtarı. Bu cihazda saklanır, oyun dosyalarına yazılmaz.")
+        self.tok_input = self.add(TextInput((CX, y + 4, 330, 42), _keys.get("github") or "", "ghp_… / github_pat_…", 120,
+                                            on_submit=self.set_token, accent=C["cyan"], size=15, masked=True))
+        self.add(Button((CX + 340, y + 6, 100, 38), "KAYDET", lambda: self.set_token(self.tok_input.text), accent=C["cyan"], size=13))
+        y = self.row("Bulutla eşitle", "Kampanya, ayarlar ve son API verileri buluta gönderilir; bulutta daha yeni kayıt varsa yüklenebilir.")
+        b = self.add(Button((CX, y + 6, 215, 38), "ŞİMDİ GÖNDER", self.cloud_push, accent=C["green"], icon="save", size=13))
+        b.set_enabled(bool(SET.get("cloud_on") and _keys.get("github") and has), "Bulut kapalı, anahtar yok ya da kampanya yok")
+        b = self.add(Button((CX + 225, y + 6, 215, 38), "BULUTTAN YÜKLE", CLOUD.pull, accent=C["gold"], size=13))
+        b.set_enabled(bool(CLOUD.remote_newer), "Bulutta daha yeni bir kayıt yok")
         y = self.row("Ayarları sıfırla", "Görüntü, ses, oyun ve erişilebilirlik ayarları varsayılana döner (kampanya etkilenmez).")
         self.add(Button((CX, y + 6, 440, 38), "EMİN MİSİN? TEKRAR TIKLA" if self.confirm == "reset" else "VARSAYILANLARA DÖN",
                         self.reset, accent=C["orange"], size=14))
@@ -312,6 +333,26 @@ class SettingsScene(Scene):
                             accent=C["red"], icon="cross", size=14, style="danger"))
         b.set_enabled(has or self.game.has_save(), "Kayıt yok")
         b.pulse = self.confirm == "delete"
+
+    def set_cloud(self, v):
+        from ..core.cloud import CLOUD
+        SET.set("cloud_on", bool(v))
+        if v:
+            CLOUD.connect()
+        self.changed()
+
+    def set_token(self, t):
+        from ..core import keys as _keys
+        from ..core.cloud import CLOUD
+        _keys.put("github", t.strip())
+        self.app.toast("Anahtar bu cihaza kaydedildi" if t.strip() else "Anahtar silindi", "cyan", "save")
+        if t.strip() and SET.get("cloud_on"):
+            CLOUD.connect()
+        self.changed()
+
+    def cloud_push(self):
+        ok = self.game.save()                       # yerel kayıt -> "game.saved" -> bulut kuyruğu
+        self.app.toast("Kaydedildi, buluta gönderiliyor" if ok else "Yerel kayıt başarısız", "green" if ok else "red", "save")
 
     def save_now(self):
         ok = self.game.save()
