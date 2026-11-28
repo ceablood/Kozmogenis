@@ -908,7 +908,8 @@ class Audio:
                 from . import voice
                 item = voice.VOICE.pop_ready() if voice.VOICE is not None else None
                 if item is not None:
-                    buf, vol = item
+                    buf, vol = item[0], item[1]
+                    voice.VOICE.speaker = item[2] if len(item) > 2 else "nova"
                     snd = pygame.mixer.Sound(file=buf)
                     self.voice_ch.stop()
                     self.voice_ch.play(snd)

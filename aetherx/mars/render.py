@@ -76,7 +76,17 @@ class Camera:
     def basis(self, world):
         p, y = math.radians(self.pitch), self.yaw
         T = np.array((self.tx, self.ty + 1.4, self.tz), F32)
-        eye = T + np.array((math.cos(p) * math.sin(y), math.sin(p), math.cos(p) * math.cos(y)), F32) * self.dist
+        back = np.array((math.cos(p) * math.sin(y), math.sin(p), math.cos(p) * math.cos(y)), F32)
+        # kamera çarpışması: oyuncu ile kamera arasında yapı varsa kamera yaklaşır (duvarın/kubbenin içine girmez)
+        d = self.dist
+        n = max(2, int(d / 0.4))
+        for k in range(1, n + 1):
+            q = T + back * (d * k / n)
+            if q[1] < 7.0 and world.is_blocked(float(q[0]), float(q[2])):
+                d = max(1.2, d * (k - 1) / n - 0.4)
+                break
+        self.eff_dist = d
+        eye = T + back * d
         gy = world.h(float(eye[0]), float(eye[2])) + 0.6          # kamera zeminin altına girmez
         if eye[1] < gy:
             eye[1] = gy
@@ -206,6 +216,11 @@ class Renderer:
         self._fog = (view_d * 0.35, view_d * 0.75)
         tp = concat_packs(terr)
         self._draw_pass(v, tp, eye, f, r, u, fpx, cx, cy, sun, sun_col, sky, gnd, day, fog_col, objects=False)
+        qname = i18n.PREFS.get("quality", "high")
+        if qname != "low":                                       # piksel başı zemin ayrıntısı (ground.py)
+            from . import ground as GD
+            gy = self.world.h(self.cam.tx, self.cam.tz)
+            GD.shared().apply(v, eye, f, r, u, fpx, gy, sun, day, qname)
         dyn = [p for p in dynamic if p is not None]
         if shadows:
             cast = day > 0.08 and sun[1] > 0.1
@@ -221,12 +236,37 @@ class Renderer:
                 for k in range(len(L)):
                     if 0.5 < z[k] < view_d:
                         draw_glow(v, (int(sx[k]), int(sy[k])), int(fpx * 1.6 / z[k]) + 3, (255, 200, 140), 0.7 * (1 - day))
+        self._post(v, w, h, sun, eye, f, r, u, fpx, cx, cy, day)
         if (w, h) != rect.size:
             pygame.transform.smoothscale(v, rect.size, surf.subsurface(rect))
         else:
             surf.blit(v, rect.topleft)
         self.stats = {"chunks": n_ch, "faces": (len(tp["P"]) if tp else 0) + (len(op["P"]) if op else 0), "scale": scale}
         self.last = (eye, f, r, u, fpx * rect.w / w, rect.w / 2 + rect.x, rect.h / 2 + rect.y)
+
+    # ------------------------------------------------------------ son işlem
+    def _post(self, v, w, h, sun, eye, f, r, u, fpx, cx, cy, day):
+        """Sinematik son işlem: vinyet (kenarlarda yumuşak kararma) + güneş merceğe bakınca parlama ve hâle."""
+        if i18n.PREFS.get("quality", "high") == "low":
+            return
+        vg = getattr(self, "_vig", None)
+        if vg is None or vg.get_size() != (w, h):
+            yy, xx = np.mgrid[0:h, 0:w].astype(F32)
+            d = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 * 0.8 + ((yy - h / 2) / (h / 2)) ** 2 * 1.0)
+            k = np.clip(1.0 - 0.38 * np.clip(d - 0.55, 0, None) ** 1.6, 0.55, 1.0)
+            a = (k.T * 255).astype(np.uint8)
+            vg = self._vig = pygame.surfarray.make_surface(np.repeat(a[:, :, None], 3, 2))
+        v.blit(vg, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        if sun[1] > 0 and day > 0.1:
+            p = self._dir_to_screen(sun, f, r, u, fpx, cx, cy)
+            if p is not None:
+                x, y = p
+                on = -0.2 * w < x < 1.2 * w and -0.2 * h < y < 1.2 * h
+                if on:
+                    k = max(0.0, 1.0 - math.hypot(x - cx, y - cy) / (0.9 * w))
+                    draw_glow(v, (int(x), int(y)), int(h * 0.35), (255, 214, 170), 0.35 * k * day)
+                    for t, rad, col in ((0.55, 0.05, (120, 160, 255)), (1.25, 0.03, (255, 190, 120)), (1.7, 0.07, (160, 255, 200))):
+                        draw_glow(v, (int(cx - (x - cx) * t), int(cy - (y - cy) * t)), int(h * rad), col, 0.18 * k * day)
 
     # ------------------------------------------------------------ gökyüzü ayrıntıları
     def _dir_to_screen(self, d, f, r, u, fpx, cx, cy):

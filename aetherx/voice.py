@@ -7,6 +7,11 @@ Motorlar (ilk çalışan kullanılır; hiçbiri yoksa eski robot bipleri çalar)
   2) Masaüstü: Piper (açık kaynak, çevrimdışı) + Türkçe "fahrettin" sesi (veri seti CC0). Model ~60 MB olduğu için
      oyunla gelmez; `python tools/ses_kur.py` bir kez indirir. Sentez arka plan iş parçacığında yapılır (oyun donmaz).
 Metin konuşmadan önce temizlenir (madde işaretleri, birimler okunur biçime çevrilir) ve çok uzun yanıtlar kısaltılır.
+Ses profili (NPC'ler için): {"rate": hız, "pitch": perde, "gender": "f"|"m", "timbre": 0..1}
+  * Tarayıcı: profilin cinsiyetine uyan Türkçe ses seçilir (cihazda varsa), hız ve perde doğrudan uygulanır.
+  * Masaüstü: Piper'ın tek Türkçe sesi (erkek) hız (length_scale) ve tını (noise_scale) ile çeşitlendirilir; perde,
+    sentezden sonra yeniden örnekleme ile değiştirilir (süre korunacak biçimde önceden yavaşlatılır). Kadın sesi
+    için perde yükseltilir — gerçek bir kadın sesi kadar doğal değildir; tarayıcıda cihazın kadın sesi kullanılır.
 """
 import io
 import os
@@ -65,6 +70,7 @@ class Voice:
         self._lock = threading.Lock()
         self.ready = []                 # sentezi biten masaüstü sesleri (ana iş parçacığında çalınır)
         self._busy = False
+        self.speaker = None             # şu an konuşanın etiketi ("nova", "npc3"…)
         self._detect()
 
     # ------------------------------------------------------------- motor seçimi
@@ -104,19 +110,23 @@ class Voice:
         return "Gerçek ses kapalı: masaüstünde 'python tools/ses_kur.py' ile Türkçe ses kurulabilir (bip sesi çalar)"
 
     # ------------------------------------------------------------- konuşma
-    def speak(self, text, volume=1.0):
-        """Metni seslendirmeyi dener; gerçek ses başladıysa True (çağıran bip çalmaz)."""
+    def speak(self, text, volume=1.0, profile=None, tag="nova"):
+        """Metni seslendirmeyi dener; gerçek ses başladıysa True (çağıran bip çalmaz).
+        tag: konuşanın kimliği (ses çalınırken kim konuştuğu `speaker` ile okunur)."""
         lang = i18n.LANG
         t = clean(text, lang)
         if not t:
             return False
         if self.engine == "web":
-            return self._speak_web(t, WEB_LANG.get(lang, lang), volume)
+            ok = self._speak_web(t, WEB_LANG.get(lang, lang), volume, profile)
+            if ok:
+                self.speaker = tag
+            return ok
         if self.engine == "piper" and lang == "tr":
             if self._busy:
                 return True                 # önceki cümle hâlâ sentezleniyor: bunu atla, bip de çalma
             self._busy = True
-            threading.Thread(target=self._synth, args=(t, volume), daemon=True).start()
+            threading.Thread(target=self._synth, args=(t, volume, profile, tag), daemon=True).start()
             return True
         return False
 
@@ -129,17 +139,26 @@ class Voice:
                 pass
 
     # tarayıcı
-    def _speak_web(self, t, lang, volume):
+    def _speak_web(self, t, lang, volume, profile=None):
         import json
-        js = ("(function(t,lang,vol){var s=window.speechSynthesis;if(!s){window.__aetherx_voice='';return;}"
-              "var vs=s.getVoices()||[];var v=null;"
-              "for(var i=0;i<vs.length;i++){var l=(vs[i].lang||'').toLowerCase();if(l.indexOf(lang)===0){"
-              "if(!v||/natural|neural|online|google/i.test(vs[i].name))v=vs[i];}}"
+        pr = profile or {}
+        rate = max(0.6, min(1.5, float(pr.get("rate", 1.0))))
+        pitch = max(0.5, min(1.6, float(pr.get("pitch_web", pr.get("pitch", 0.95)))))
+        gender = pr.get("gender", "")
+        # cinsiyet ipucu: yaygın Türkçe ses adları (Edge: Emel/Ahmet, Google: kadın, iOS: Yelda/Cem)
+        js = ("(function(t,lang,vol,rate,pitch,g){var s=window.speechSynthesis;if(!s){window.__aetherx_voice='';return;}"
+              "var vs=s.getVoices()||[];var v=null,best=-1;"
+              "var F=/emel|seda|filiz|yelda|zeynep|female|kad[ıi]n|google/i,M=/ahmet|tolga|cem|male|erkek/i;"
+              "for(var i=0;i<vs.length;i++){var l=(vs[i].lang||'').toLowerCase();if(l.indexOf(lang)!==0)continue;"
+              "var n=vs[i].name,sc=/natural|neural|online|google/i.test(n)?1:0;"
+              "if(g==='f'&&F.test(n)&&!M.test(n))sc+=2;if(g==='m'&&M.test(n))sc+=2;"
+              "if(sc>best){best=sc;v=vs[i];}}"
               "if(!v){window.__aetherx_voice='';return;}"
               "try{s.cancel();var u=new SpeechSynthesisUtterance(t);try{u.voice=v;}catch(e){}u.lang=v.lang;u.volume=vol;"
-              "u.rate=1.0;u.pitch=0.95;s.speak(u);window.__aetherx_voice=v.name+' ('+v.lang+')';}"
+              "u.rate=rate;u.pitch=pitch;s.speak(u);window.__aetherx_voice=v.name+' ('+v.lang+')';}"
               "catch(e){window.__aetherx_voice='';}})("
-              + json.dumps(t) + "," + json.dumps(lang) + "," + json.dumps(max(0.0, min(1.0, float(volume)))) + ");")
+              + json.dumps(t) + "," + json.dumps(lang) + "," + json.dumps(max(0.0, min(1.0, float(volume)))) + ","
+              + json.dumps(rate) + "," + json.dumps(pitch) + "," + json.dumps(gender) + ");")
         try:
             import platform as _pf
             _pf.window.eval(js)
@@ -157,14 +176,26 @@ class Voice:
                 self._piper = PiperVoice.load(self.model_path())
             return self._piper
 
-    def _synth(self, t, volume):
+    def _synth(self, t, volume, profile=None, tag="nova"):
         try:
             v = self._load_piper()
+            pr = profile or {}
+            rate = max(0.6, min(1.5, float(pr.get("rate", 1.0))))
+            pitch = max(0.7, min(1.45, float(pr.get("pitch", 1.0))))
+            cfg = None
+            try:
+                from piper import SynthesisConfig
+                # perde yükseltme sesi hızlandırır: önceden pitch kadar yavaşlatılır, böylece süre korunur
+                cfg = SynthesisConfig(length_scale=pitch / rate, noise_scale=0.5 + 0.35 * float(pr.get("timbre", 0.5)))
+            except Exception:
+                cfg = None
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
-                v.synthesize_wav(t, w)
+                v.synthesize_wav(t, w, syn_config=cfg) if cfg is not None else v.synthesize_wav(t, w)
             buf.seek(0)
-            self.ready.append((buf, volume))
+            if abs(pitch - 1.0) > 0.02:
+                buf = _repitch(buf, pitch)
+            self.ready.append((buf, volume, tag))
         except Exception as ex:
             self._piper_err = str(ex)[:120]
             self.engine = None
@@ -175,6 +206,26 @@ class Voice:
         if self.ready:
             return self.ready.pop(0)
         return None
+
+
+def _repitch(buf, k):
+    """WAV'ı k kat hızlı çalınacak biçimde yeniden örnekler (perde ×k, süre ÷k)."""
+    import numpy as np
+    with wave.open(buf, "rb") as r:
+        sr, ch, sw = r.getframerate(), r.getnchannels(), r.getsampwidth()
+        x = np.frombuffer(r.readframes(r.getnframes()), np.int16).astype(np.float32)
+    if ch > 1:
+        x = x.reshape(-1, ch).mean(1)
+    n = int(len(x) / k)
+    y = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.int16)
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(y.tobytes())
+    out.seek(0)
+    return out
 
 
 VOICE = None

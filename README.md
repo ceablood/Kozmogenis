@@ -12,6 +12,46 @@ Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 4.1 — Daha gerçekçi 3B, konuşan kolonistler
+
+**Grafik**
+- **Piksel başı zemin ayrıntısı** (`mars/ground.py`): çokgen arazinin üstüne kameradan izdüşen 12 m'lik döşenebilir doku
+  çarpılır.
+  - Dokunun içeriği: rüzgâr dalgacıkları, çakıllar, toz lekeleri ve küçük kabartmalar. Kabartmalar güneş yönüne göre
+    gölgelenir; güneş 3°'den fazla dönünce doku yeniden hesaplanır.
+  - 18–55 m arasında sönerek kaybolur, böylece uzakta titreşen desen oluşmaz.
+  - Kalite kademesine bağlıdır: düşükte kapalı.
+- **Sinematik son işlem:** vinyet; güneş görüş alanındayken mercek parlaması ve renkli hâleler.
+- **Modeller:**
+  - Mars EVA kaskı yuvarlak ve altın kaplamalı vizörlü (gerçek EVA kasklarında ince altın tabaka güneşi yansıtır);
+    kaskta yaşam destek ışığı var.
+  - Daha pürüzsüz yaşam kubbeleri ve kubbe bilezikleri.
+  - Yaşam alanları arasında halka destekli basınçlı tüneller.
+- **Kamera çarpışması:** kamera ile oyuncu arasında yapı varsa kamera yaklaşır; duvarların içinden bakılmaz. Önceden
+  kubbenin içinden bakınca beyaz şeritler oluşuyordu; bu sorun giderildi.
+- Kamera yanındaki yüzlerin ekran boyu ince şerit olarak izdüşmesi de engellendi.
+- Ölçülen kare süreleri (test makinesi, Mars ekranı): düşük ~11 ms, orta ~22–25 ms, yüksek ~25 ms, ultra ~28–31 ms.
+
+**Türkçe seslendirme: kolonistler konuşur** (`mars/speech.py`)
+- **Ses profili:** her kolonistin kalıcı bir sesi var — cinsiyet, hız, perde, tını. Profil kimlikten üretildiği için
+  her açılışta aynıdır.
+- **Diyalog:** selamlaşma ve bütün yanıtlar konuşanın sesiyle okunur.
+- **Yol üstü cümleler:** yakınından geçince kolonist kısa bir cümle söyler. Cümle rolüne, saate ve senin durumuna göre
+  seçilir: "Oksijenin azalıyor, bir yaşam alanına uğra!", "Panelleri yine toz kapladı…" gibi.
+  - Konuşurken sana döner; başının üstünde konuşma balonu çıkar.
+  - Kişi başına 75 sn, genel 9 sn bekleme var. NOVA konuşurken ve diyalog açıkken susarlar.
+  - Ses uzaklıkla kısılır; düzeyi AYARLAR > SES > NPC sesleri'nden ayarlanır.
+- **NOVA** görev alımını, görev bitişini, yörüngeye çıkışı ve danışman önerisini sesli söyler.
+- **Tarayıcıda:** cihazın Türkçe sesleri kullanılır. Kadın kolonist için kadın sesi, erkek için erkek sesi seçilir;
+  bu seçim, Edge'deki Emel ve Ahmet sesleri taklit edilerek test edildi.
+- **Masaüstünde:** Piper'ın tek Türkçe sesi var (erkek). Bu ses hız ve tınıyla çeşitlendirilir; kadın kolonistlerde
+  perde yükseltilir. Bu, gerçek bir kadın sesi kadar doğal değildir.
+- Cihazda Türkçe ses yoksa ya da seslendirme kapalıysa konuşma balonu yine görünür.
+
+**Düzeltmeler**
+- Laboratuvarın kapısı Kontrol Merkezi'ne çok yakındı; NPC'ler oraya ulaşamıyordu. Kapı artık kuzey yüzde.
+- Bütün kapılara yürünerek ulaşılabildiğini denetleyen bir test eklendi.
+
 ## Sürüm 4.0 — Gezilebilir Mars kolonisi: NPC'ler, görevler, rover, roket, merkezi API, bulut kayıt
 
 Üst menüde yeni **MARS** düğmesi. Eski oyunun bütün ekranları yerinde duruyor; Mars keşif modu onların üstüne kuruldu.

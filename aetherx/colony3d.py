@@ -364,6 +364,21 @@ def _colonist_local(swing, arm, col, carry, planet=None, job=None, arm_r=None, s
         parts.box(0, -0.01 * S3_, 0.79 * S3_, 0.18 * S3_, 0.18 * S3_, 0.05 * S3_, (60, 40, 30))
         parts.box(0, 0, 0.64 * S3_, 0.27 * S3_, 0.27 * S3_, 0.025 * S3_, trim)                             # yaka halkası
         parts.box(0, 0, 0.72 * S3_, 0.25 * S3_, 0.25 * S3_, 0.24 * S3_, visor)                             # cam fanus (açık renk)
+    elif planet == "mars":
+        # Mars EVA: yuvarlak kask (silindir + kubbe), altın kaplamalı güneş vizörü (gerçek EVA kasklarında
+        # ince altın tabaka güneş ışınımını yansıtır — NASA), boyun halkası
+        R = 0.13 * S3_
+        parts.box(0, 0, 0.58 * S3_, 0.26 * S3_, 0.26 * S3_, 0.035 * S3_, trim)
+        parts.cyl(0, 0, 0.6 * S3_, R, 0.1 * S3_, (236, 238, 242), seg=10, cap=False)
+        parts.dome(0, 0, 0.7 * S3_, R, (240, 242, 246), seg=10, rings=3)
+        gold = (214, 168, 70)
+        for q in range(-2, 3):                                                      # kavisli vizör (5 dilim)
+            a0, a1 = q * 0.32 - 0.16, q * 0.32 + 0.16
+            x0, z0 = math.sin(a0) * R * 1.03, math.cos(a0) * R * 1.03
+            x1, z1 = math.sin(a1) * R * 1.03, math.cos(a1) * R * 1.03
+            parts.panel([_v(x0, 0.64 * S3_, z0), _v(x1, 0.64 * S3_, z1), _v(x1, 0.79 * S3_, z1 * 0.92), _v(x0, 0.79 * S3_, z0 * 0.92)],
+                        gold)
+        parts.box(0, -0.13 * S3_, 0.52 * S3_, 0.2 * S3_, 0.06 * S3_, 0.04 * S3_, (90, 220, 255))          # yaşam destek ışığı
     else:
         parts.box(0, 0, 0.68 * S3_, 0.24 * S3_, 0.24 * S3_, 0.22 * S3_, (244, 246, 250))                    # kask
         parts.box(0, 0, 0.58 * S3_, 0.25 * S3_, 0.25 * S3_, 0.03 * S3_, trim)                              # boyun halkası
@@ -1093,6 +1108,11 @@ class Colony3D:
         keep &= (sx.max(1) >= -2) & (sx.min(1) <= sw_ + 2) & (sy.max(1) >= -2) & (sy.min(1) <= sh_ + 2)
         area = 0.5 * np.abs((sx[:, 0] - sx[:, 2]) * (sy[:, 1] - sy[:, 3]) - (sx[:, 1] - sx[:, 3]) * (sy[:, 0] - sy[:, 2]))
         keep &= area > 0.15
+        if objects:
+            # kameranın hemen yanındaki (görüş düzlemine neredeyse dik) yüzler ekran boyu ince şeritler olarak
+            # izdüşer: ekranın 2,5 katından geniş ve çok ince yüzler atılır (görünür bir şey kaybolmaz)
+            span = np.hypot(sx.max(1) - sx.min(1), sy.max(1) - sy.min(1))
+            keep &= ~((span > 2.5 * sw_) & (area < span * 6))
         if two.any():
             n[two & ~facing] *= -1
         # ışık: yarımküre ortamı + güneş + ışıma + sis + ACES

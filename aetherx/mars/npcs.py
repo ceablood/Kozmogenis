@@ -65,6 +65,8 @@ class NPC:
     def __init__(self, idx, role, world, navg, rng):
         self.id = idx
         self.p = Persona(7300 + idx * 31, role)
+        from .speech import profile
+        self.voice = profile(self.p)                        # kalıcı ses profili (Türkçe seslendirme)
         self.role = role
         self.world, self.nav = world, navg
         self.home = HOME[idx % len(HOME)]
