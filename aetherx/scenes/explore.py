@@ -1,0 +1,474 @@
+# -*- coding: utf-8 -*-
+"""
+MARS KEŞİF — gezilebilir 3B koloni (oyuncu yaya; rover, NPC'ler ve görevler ayrı modüllerden bağlanır).
+Kontroller: W A S D yürü · SHIFT koş · SPACE zıpla · E etkileşim · sağ tık/sol tık sürükle kamera · tekerlek yakınlaştır ·
+M büyük harita · ESC çık. Dokunmatik: sol altta hareket çubuğu, sağ altta düğmeler (dokunuş algılanınca görünür).
+Ekranlarda veri türü etiketlenir: GERÇEK VERİ (NASA/TÜBİTAK/TÜİK ya da gerçek fizik), OYUN SİMÜLASYONU, NOVA YORUMU.
+"""
+import math
+import sys
+
+import pygame
+
+from . import Scene
+from .. import i18n
+from ..config import C, H, TOPBAR_H, W
+from ..core import events, log
+from ..fx import draw_glow
+from ..i18n import tr
+from ..mars import world as Wd
+from ..mars.player import Player
+from ..mars.render import Renderer, transform_pack
+from ..colony3d import colonist_packed
+from ..ui import Button, chip, draw_bar, draw_paragraph, draw_text, glass_panel
+
+WEB = sys.platform == "emscripten"
+O2_DRAIN = 0.35            # %/sn kask dışında (oyun dengesi: ~4,5 dk)
+TAG = {"real": ("GERÇEK VERİ", C["green"]), "sim": ("OYUN SİMÜLASYONU", C["gold"]), "ai": ("NOVA YORUMU", C["violet"])}
+
+
+def _clip(text, n):
+    """Uzun metni cümle sınırında kısaltır (kelime ortasında kesmez)."""
+    if len(text) <= n:
+        return text
+    cut = text[:n]
+    i = max(cut.rfind(". "), cut.rfind("; "))
+    return (cut[:i + 1] if i > n // 3 else cut[:cut.rfind(" ")]) + " …"
+
+
+def mars_state(game):
+    m = game.s.setdefault("mars", {})
+    m.setdefault("player", {"x": 3.0, "z": 9.0, "heading": math.pi})
+    m.setdefault("o2", 100.0)
+    m.setdefault("samples", {})              # tür -> adet
+    m.setdefault("sampled", {})              # bölge -> son numune günü
+    m.setdefault("visited", [])
+    m.setdefault("analyzed", 0)
+    return m
+
+
+class ExploreScene(Scene):
+    music = "colony"
+    ambient = "wind"
+    title = "MARS KOLONİSİ"
+    bloom_k = 0.6
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.world = getattr(app, "mars_world", None)
+        if self.world is None:
+            self.world = app.mars_world = Wd.World()
+        self.r = Renderer(self.world)
+        self.player = None
+        self.touch = WEB
+        self.stick = None            # (merkez, değer) dokunmatik çubuk
+        self.stick_v = (0.0, 0.0)
+        self.drag = None
+        self.panel = None            # açık bilgi paneli
+        self.big_map = False
+        self.prompt = None
+        self.rocket_loc = None
+        self.modules = {}            # sonraki aşamalarda: npcs, rover, missions
+
+    # ------------------------------------------------------------ yaşam döngüsü
+    def enter(self, **kw):
+        if not self.game.s:
+            return
+        self.st = mars_state(self.game)
+        p = self.st["player"]
+        if self.player is None:
+            self.player = Player(self.world, p["x"], p["z"], p["heading"])
+            self.r.cam.g_yaw = self.player.heading + math.pi
+            self.r.cam.snap(self.player.x, self.player.y, self.player.z)
+        self.panel = None
+        self.rebuild()
+        events.emit("mars.entered")
+
+    def exit(self):
+        if self.player is not None and self.game.s:
+            self.st["player"] = self.player.to_dict()
+
+    def rebuild(self):
+        self.widgets = []
+        if self.panel:
+            self._panel_buttons()
+
+    # ------------------------------------------------------------ zaman
+    def hour(self):
+        try:
+            return (self.game.s["clock"]["minutes"] / 60.0) % 24
+        except Exception:
+            return 12.0
+
+    def sol(self):
+        try:
+            return int(self.game.s["clock"]["minutes"] // (24 * 60))
+        except Exception:
+            return 0
+
+    # ------------------------------------------------------------ girdi
+    def handle(self, e):
+        if super().handle(e):
+            return True
+        if e.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            self.touch = True
+        if self.panel:
+            if e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_e):
+                self.close_panel()
+                return True
+            return False
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                self.app.go("colony" if self.game.s["colonies"].get("mars") else "base")
+                return True
+            if e.key == pygame.K_e:
+                self.interact()
+                return True
+            if e.key == pygame.K_SPACE:
+                if self.player.jump():
+                    self.app.audio.play("whoosh", 0.25)
+                return True
+            if e.key == pygame.K_m:
+                self.big_map = not self.big_map
+                return True
+        if e.type == pygame.MOUSEWHEEL:
+            self.r.cam.zoom(e.y)
+            return True
+        if e.type == pygame.MOUSEBUTTONDOWN:
+            if self.touch and e.button == 1 and self._touch_button(e.pos):
+                return True
+            if self.touch and e.button == 1 and e.pos[0] < W * 0.4 and e.pos[1] > H * 0.45:
+                self.stick = e.pos
+                return True
+            if e.button in (1, 3):
+                self.drag = e.pos
+                return True
+        if e.type == pygame.MOUSEBUTTONUP:
+            self.drag = None
+            if self.stick:
+                self.stick, self.stick_v = None, (0.0, 0.0)
+            return False
+        if e.type == pygame.MOUSEMOTION:
+            if self.stick:
+                dx, dy = e.pos[0] - self.stick[0], e.pos[1] - self.stick[1]
+                m = max(1.0, math.hypot(dx, dy) / 70)
+                self.stick_v = (dx / 70 / m, dy / 70 / m)
+                return True
+            if self.drag:
+                self.r.cam.orbit(e.pos[0] - self.drag[0], e.pos[1] - self.drag[1])
+                self.drag = e.pos
+                return True
+        return False
+
+    def _touch_buttons(self):
+        return [("E", (W - 110, H - 150), self.interact), ("ZIPLA", (W - 230, H - 90), self.player.jump),
+                ("KOŞ", (W - 110, H - 270), self._toggle_run)]
+
+    def _touch_button(self, pos):
+        for _lab, c, fn in self._touch_buttons():
+            if math.hypot(pos[0] - c[0], pos[1] - c[1]) < 48:
+                fn()
+                return True
+        return False
+
+    def _toggle_run(self):
+        self.touch_run = not getattr(self, "touch_run", False)
+
+    # ------------------------------------------------------------ etkileşim
+    def nearest(self):
+        """Oyuncunun yakınındaki etkileşim: yapı kapısı ya da keşif bölgesi."""
+        px, pz = self.player.x, self.player.z
+        best, bd = None, 9.0
+        for s in self.world.structures:
+            dx, dz = self.world.door(s)
+            d = math.hypot(px - dx, pz - dz)
+            if d < 3.2 and d < bd:
+                best, bd = ("structure", s), d
+        for zn in self.world.zones:
+            d = math.hypot(px - zn["x"], pz - zn["z"])
+            if d < zn["r"] and d < bd + zn["r"]:
+                best, bd = ("zone", zn), d
+        return best
+
+    def interact(self):
+        n = self.nearest()
+        if not n:
+            return False
+        kind, obj = n
+        self.panel = {"kind": kind, "obj": obj}
+        if kind == "zone" and obj["key"] not in self.st["visited"]:
+            self.st["visited"].append(obj["key"])
+            events.emit("mars.zone_visited", zone=obj["key"])
+        events.emit("mars.interact", kind=kind, key=obj["key"])
+        self.app.audio.play("click", 0.6)
+        self.rebuild()
+        return True
+
+    def close_panel(self):
+        self.panel = None
+        self.rebuild()
+
+    def _panel_buttons(self):
+        kind, o = self.panel["kind"], self.panel["obj"]
+        x, y = W // 2 - 360, H - 118
+        acts = []
+        if kind == "zone":
+            acts.append(("NUMUNE AL", self.take_sample, self._can_sample(o)))
+        elif o["key"].startswith("hab"):
+            acts.append(("OKSİJEN DOLDUR", self.refill, self.st["o2"] < 99.5))
+        elif o["key"] == "lab":
+            acts.append(("NUMUNELERİ ANALİZ ET", self.analyze, sum(self.st["samples"].values()) > 0))
+        elif o["key"] == "pad":
+            acts.append(("FIRLATMA HANGARINA GİT", lambda: self.app.go("hangar"), True))
+        elif o["key"] == "control":
+            acts.append(("GÖREV EKRANI", lambda: self.app.go("quests"), True))
+        for i, (lab, fn, ok) in enumerate(acts):
+            b = self.add(Button((x + i * 250, y, 240, 46), lab, fn, accent=C["cyan"], size=14))
+            b.set_enabled(bool(ok), "Şu an yapılamaz")
+        self.add(Button((x + 720 - 150, y, 150, 46), "KAPAT", self.close_panel, accent=C["text_dim"], size=14,
+                        hotkey=pygame.K_ESCAPE))
+
+    def _can_sample(self, zn):
+        return self.st["sampled"].get(zn["key"], -1) != self.sol()
+
+    def take_sample(self):
+        zn = self.panel["obj"]
+        if not self._can_sample(zn):
+            return
+        self.st["sampled"][zn["key"]] = self.sol()
+        self.st["samples"][zn["sample"]] = self.st["samples"].get(zn["sample"], 0) + 1
+        self.app.toast(tr("Numune alındı: {0}").format(tr(zn["sample"])), "green", "flask")
+        events.emit("mars.sample", zone=zn["key"], sample=zn["sample"])
+        self.rebuild()
+
+    def refill(self):
+        self.st["o2"] = 100.0
+        self.app.toast("Kıyafet oksijeni dolduruldu", "cyan", "check")
+        self.rebuild()
+
+    def analyze(self):
+        n = sum(self.st["samples"].values())
+        rp = n * 15
+        self.game.s["rp"] = self.game.s.get("rp", 0) + rp
+        self.st["analyzed"] += n
+        self.st["samples"] = {}
+        self.app.toast(tr("Analiz tamam: +{0} RP").format(rp), "violet", "flask")
+        events.emit("mars.analyzed", count=n, rp=rp)
+        self.rebuild()
+
+    # ------------------------------------------------------------ güncelleme
+    def update(self, dt):
+        super().update(dt)
+        if not self.game.s or self.player is None:
+            return
+        fwd = right = 0.0
+        run = False
+        if not self.panel:
+            k = pygame.key.get_pressed()
+            fwd = (k[pygame.K_w] or k[pygame.K_UP]) - (k[pygame.K_s] or k[pygame.K_DOWN])
+            right = (k[pygame.K_d] or k[pygame.K_RIGHT]) - (k[pygame.K_a] or k[pygame.K_LEFT])
+            run = k[pygame.K_LSHIFT] or k[pygame.K_RSHIFT] or getattr(self, "touch_run", False)
+            if self.stick:
+                fwd, right = -self.stick_v[1], self.stick_v[0]
+        self.player.move(fwd, right, run, self.r.cam.forward_xz(), dt)
+        self.r.cam.follow(self.player.x, self.player.y, self.player.z, dt)
+        # kıyafet oksijeni: yaşam alanı kapısı yakınında dolmaz, yalnız elle doldurulur (oyun simülasyonu)
+        self.st["o2"] = max(0.0, self.st["o2"] - O2_DRAIN * dt)
+        if self.st["o2"] <= 0:
+            hab = self.world.structure("hab_a")
+            dx, dz = self.world.door(hab)
+            self.player.x, self.player.z = dx, dz - 1.5
+            self.st["o2"] = 60.0
+            self.app.toast("Oksijen bitti: ekip seni Yaşam Alanı A'ya taşıdı", "red", "warning")
+            events.emit("mars.rescued")
+        elif self.st["o2"] < 20 and int(self.t * 2) % 8 == 0 and getattr(self, "_o2_warn", 0) < self.t - 8:
+            self._o2_warn = self.t
+            self.app.toast("Oksijen düşük: bir yaşam alanına dön", "orange", "warning")
+        n = self.nearest()
+        if n and not self.panel:
+            nm = tr(n[1]["name"])
+            self.prompt = tr("[E] {0}").format(nm) if not self.touch else nm
+        else:
+            self.prompt = None
+        for name, mod in self.modules.items():
+            up = getattr(mod, "update", None)
+            if up:
+                try:
+                    up(dt)
+                except Exception as ex:
+                    log.error("explore." + name, str(ex), ex)
+
+    # ------------------------------------------------------------ çizim
+    def dynamic_packs(self):
+        p = self.player
+        packs = []
+        if not p.hidden:
+            st = "walk" if p.state == "walk" else "idle"
+            packs.append(colonist_packed(p.x, p.y, p.z, p.heading, (230, 120, 60), p.phase, st, False, "mars"))
+        if self.rocket_loc is None:
+            pad = self.world.structure("pad")
+            from ..colony3d import pack_faces
+            self.rocket_loc = pack_faces(Wd.rocket_mesh(0.0, 0.0, 0.0).faces)
+            self._pad_xyz = (pad["x"] - 2.0, self.world.h(pad["x"], pad["z"]) + 0.5, pad["z"])
+        packs.append(transform_pack(self.rocket_loc, *self._pad_xyz, 0.0))
+        for mod in self.modules.values():
+            fn = getattr(mod, "packs", None)
+            if fn:
+                packs.extend(fn())
+        return packs
+
+    def draw(self, surf):
+        if not self.game.s or self.player is None:
+            surf.fill((10, 8, 12))
+            return
+        rect = pygame.Rect(0, 0, W, H)
+        self.r.draw(surf, rect, self.hour(), self.dynamic_packs())
+        self.draw_hud(surf)
+        self.draw_widgets(surf)
+
+    def draw_hud(self, surf):
+        # sol üst: başlık + gerçek koşullar
+        x, y = 24, TOPBAR_H + 14
+        glass_panel(surf, (x, y, 360, 132), C["orange"], 170, 14)
+        draw_text(surf, "MARS KOLONİSİ", (x + 16, y + 10), 20, C["text"], bold=True)
+        draw_text(surf, tr("Sol {0} · saat {1:02d}:{2:02d}").format(self.sol() + 1, int(self.hour()), int(self.hour() % 1 * 60)),
+                  (x + 16, y + 36), 14, C["text_dim"], raw=True)
+        draw_bar(surf, (x + 16, y + 80, 328, 16), self.st["o2"] / 100, C["cyan"] if self.st["o2"] > 20 else C["red"],
+                 label=tr("Kıyafet O₂"), value=f"%{self.st['o2']:.0f}", size=12)
+        ns = sum(self.st["samples"].values())
+        draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 104), 13, C["text_dim"], raw=True)
+        self.draw_minimap(surf)
+        if self.prompt:
+            draw_text(surf, self.prompt, (W // 2, H - 150), 22, C["text"], bold=True, anchor="center", glow=C["cyan"], raw=True)
+        if self.panel:
+            self.draw_panel(surf)
+        if self.touch and not self.panel:
+            self.draw_touch(surf)
+        draw_text(surf, "WASD yürü · SHIFT koş · SPACE zıpla · E etkileşim · sürükle: kamera · M harita · ESC çık",
+                  (W // 2, H - 22), 13, C["text_mute"], anchor="center")
+        if self.big_map:
+            self.draw_bigmap(surf)
+
+    def _map_pt(self, x, z, r, scale):
+        return int(r.centerx + x * scale), int(r.centery + z * scale)
+
+    def draw_minimap(self, surf):
+        r = pygame.Rect(W - 224, TOPBAR_H + 14, 200, 200)
+        glass_panel(surf, r, C["orange"], 170, 14)
+        sc = 1.0      # 1 px = 1 m; oyuncu merkezde
+        px, pz = self.player.x, self.player.z
+        clip = surf.get_clip()
+        surf.set_clip(r.inflate(-8, -8))
+        for s in self.world.structures:
+            cx, cy = r.centerx + (s["x"] - px) * sc, r.centery + (s["z"] - pz) * sc
+            pygame.draw.rect(surf, (200, 200, 210), (cx - s["w"] / 2 * sc, cy - s["d"] / 2 * sc, s["w"] * sc, s["d"] * sc), 0, 2)
+        for zn in self.world.zones:
+            cx, cy = r.centerx + (zn["x"] - px) * sc, r.centery + (zn["z"] - pz) * sc
+            pygame.draw.circle(surf, C["gold"], (int(cx), int(cy)), max(3, int(zn["r"] * sc)), 1)
+        for mod in self.modules.values():
+            fn = getattr(mod, "map_points", None)
+            if fn:
+                for (mx, mz, col) in fn():
+                    pygame.draw.circle(surf, col, (int(r.centerx + (mx - px) * sc), int(r.centery + (mz - pz) * sc)), 2)
+        surf.set_clip(clip)
+        h = self.player.heading
+        tip = (r.centerx + math.sin(h) * 9, r.centery + math.cos(h) * 9)
+        pygame.draw.polygon(surf, C["cyan"], [tip, (r.centerx + math.sin(h + 2.5) * 6, r.centery + math.cos(h + 2.5) * 6),
+                                               (r.centerx + math.sin(h - 2.5) * 6, r.centery + math.cos(h - 2.5) * 6)])
+        draw_text(surf, "M: büyük harita", (r.centerx, r.bottom + 6), 12, C["text_mute"], anchor="midtop")
+
+    def draw_bigmap(self, surf):
+        r = pygame.Rect(W // 2 - 330, H // 2 - 330 + 20, 660, 660)
+        glass_panel(surf, r, C["orange"], 235, 18)
+        sc = 600 / Wd.SIZE
+        for s in self.world.structures:
+            cx, cy = self._map_pt(s["x"], s["z"], r, sc)
+            pygame.draw.rect(surf, (210, 210, 220), (cx - s["w"] / 2 * sc, cy - s["d"] / 2 * sc, s["w"] * sc, s["d"] * sc), 0, 2)
+        for zn in self.world.zones:
+            cx, cy = self._map_pt(zn["x"], zn["z"], r, sc)
+            pygame.draw.circle(surf, C["gold"], (cx, cy), int(zn["r"] * sc), 2)
+            draw_text(surf, zn["name"], (cx, cy + int(zn["r"] * sc) + 4), 13, C["gold"], anchor="midtop")
+        for s in self.world.structures:
+            if s["w"] >= 9:
+                cx, cy = self._map_pt(s["x"], s["z"], r, sc)
+                draw_text(surf, s["name"], (cx, cy), 11, C["text"], anchor="center", bold=True)
+        px, py = self._map_pt(self.player.x, self.player.z, r, sc)
+        draw_glow(surf, (px, py), 14, C["cyan"], 0.8)
+        pygame.draw.circle(surf, C["cyan"], (px, py), 5)
+        draw_text(surf, "Harita oyun tasarımıdır (gerçek bir Mars bölgesi değildir) · M: kapat", (r.centerx, r.bottom - 26), 13,
+                  C["text_mute"], anchor="center")
+
+    def draw_panel(self, surf):
+        kind, o = self.panel["kind"], self.panel["obj"]
+        r = pygame.Rect(W // 2 - 380, 150, 760, H - 150 - 56)
+        glass_panel(surf, r, C["cyan"], 235, 18)
+        draw_text(surf, o["name"], (r.x + 24, r.y + 18), 26, C["text"], bold=True)
+        y = r.y + 60
+        draw_paragraph(surf, o["desc"], (r.x + 24, y), r.w - 48, 15, C["text_dim"])
+        y += 52
+        for tag, lines in self.panel_lines(kind, o):
+            lab, col = TAG[tag]
+            chip(surf, (r.x + 24, y), lab, col, 12)
+            y += 28
+            for ln in lines:
+                y += draw_paragraph(surf, ln, (r.x + 24, y), r.w - 48, 15, C["text"], raw=True) + 6
+            y += 8
+            if y > r.bottom - 110:
+                break
+
+    def panel_lines(self, kind, o):
+        """(etiket, satırlar) blokları. Gerçek veri ile oyun verisi ayrı bloklarda."""
+        out = []
+        if kind == "zone":
+            done = not self._can_sample(o)
+            out.append(("sim", [tr("Numune türü: {0}. Her bölgeden günde (sol) bir numune alınabilir.").format(tr(o["sample"])),
+                                tr("Bugün alındı.") if done else tr("Bugün henüz alınmadı.")]))
+            return out
+        k = o["key"]
+        if k == "control":
+            from ..core.api import API
+            from ..nova_ai import live as LV
+            rows = []
+            for s in API.status():
+                org = {"live": tr("canlı"), "cache": tr("cihazda saklı"), "snapshot": tr("tarihli anlık görüntü")}[s["origin"]]
+                rows.append(f"{s['provider']} · {tr(s['label'])}: {org}" + (f" · {tr('hata')}: {s['error'][:40]}" if s["error"] else ""))
+            out.append(("real", rows))
+            tr_ = i18n.LANG == "tr"
+            out.append(("real", [_clip(LV.impact_risk(tr_)[0], 300), _clip(LV.tubitak_news(tr_)[0], 260)]))
+        elif k == "comms":
+            from ..nova_ai import physics as P
+            lo, hi = P.light_delay("earth", "mars")
+            out.append(("real", [tr("Dünya–Mars ışık gecikmesi (tek yön): {0:.1f}–{1:.1f} dakika. Gezegenlerin yörünge verisinden hesaplanır.")
+                                 .format(lo / 60, hi / 60)]))
+        elif k == "lab":
+            s = self.st["samples"]
+            out.append(("sim", [tr("Bekleyen numuneler: {0}").format(", ".join(f"{tr(a)} ×{b}" for a, b in s.items()) or tr("yok")),
+                                tr("Analiz edilen toplam numune: {0}. Her numune 15 RP kazandırır.").format(self.st["analyzed"])]))
+        elif k.startswith("hab"):
+            out.append(("sim", [tr("Kıyafet oksijeni: %{0:.0f}. Yaşam alanında doldurulur.").format(self.st["o2"])]))
+            out.append(("real", [tr("Mars atmosferi: ortalama ~6 mbar, %95 CO₂ (NASA). İnsan basınçlı yaşam alanı ve kıyafet olmadan yaşayamaz.")]))
+        elif k == "energy":
+            out.append(("real", [tr("Mars yörüngesinde güneş ışınımı ~590 W/m² (Dünya'da ~1361): paneller daha büyük olmalı; toz fırtınaları üretimi düşürür.")]))
+        elif k == "greenhouse":
+            out.append(("real", [tr("Mars'ta bir gün (sol) 24 sa 39 dk 35 sn sürer (NASA).")]))
+        elif k == "pad":
+            from ..nova_ai import physics as P
+            out.append(("real", [tr("Mars'tan kaçış hızı ~5,03 km/s (Dünya: 11,19 km/s). Düşük yerçekimi kalkışı kolaylaştırır.")]))
+            out.append(("sim", [tr("Fırlatmalar oyunun HANGAR > FIRLATMA akışıyla yapılır.")]))
+        elif k == "hangar":
+            out.append(("sim", [tr("Araç garajı ve şarj istasyonu.")]))
+        elif k == "depot":
+            inv = self.game.s.get("inventory", {})
+            out.append(("sim", [tr("Ajans deposundaki maden türü: {0}").format(len([v for v in inv.values() if v]))]))
+        return out
+
+    def draw_touch(self, surf):
+        c = (150, H - 150)
+        pygame.draw.circle(surf, (255, 255, 255), c, 80, 2)
+        k = self.stick_v
+        pygame.draw.circle(surf, C["cyan"], (int(c[0] + k[0] * 60), int(c[1] + k[1] * 60)), 30)
+        for lab, pos, _fn in self._touch_buttons():
+            on = lab == "KOŞ" and getattr(self, "touch_run", False)
+            pygame.draw.circle(surf, C["cyan"] if on else (40, 50, 70), pos, 46)
+            pygame.draw.circle(surf, C["cyan"], pos, 46, 2)
+            draw_text(surf, lab, pos, 15, C["text"], bold=True, anchor="center")

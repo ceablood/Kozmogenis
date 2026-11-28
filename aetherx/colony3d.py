@@ -1066,7 +1066,7 @@ class Colony3D:
         return x, y, z, cx + fpx * x / np.maximum(z, 1e-3), cy - fpx * y / np.maximum(z, 1e-3)
 
     def shade_and_draw(self, surf, faces, eye, f, r, u, fpx, cx, cy, L, sun_col, sky, gnd, day, fog_col, alpha=None,
-                       cull=True, objects=False, cached=False):
+                       cull=True, objects=False, cached=False, fog=(12.0, 42.0)):
         """faces: yüz listesi ya da pack_faces/concat_packs çıktısı; cached=True durağan listeyi önbellekler."""
         nv = 4
         if isinstance(faces, dict):
@@ -1122,7 +1122,7 @@ class Colony3D:
         night = 1 - day
         out += (emit[:, None] * np.array((1.0, 0.72, 0.4), F32)[None, :] * (0.12 + 1.4 * night))
         dist = np.linalg.norm(view, axis=1)[:, None]
-        fogk = np.clip((dist - 12) / 30, 0, 0.75)
+        fogk = np.clip((dist - fog[0]) / (fog[1] - fog[0]), 0, 0.75)
         out = out * (1 - fogk) + ((np.array(fog_col, F32) / 255) ** 2.2)[None, :] * fogk
         a, b, c2, d2, e2 = 2.51, 0.03, 2.43, 0.59, 0.14
         out = np.clip((out * (a * out + b)) / (out * (c2 * out + d2) + e2), 0, 1) ** (1 / 2.2)
