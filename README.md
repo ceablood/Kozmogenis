@@ -6,7 +6,7 @@
 
 ## ▶ Tarayıcıda oyna: https://ceablood.github.io/Kozmogenis/
 
-> Bu adres, depo herkese açık yapılıp (ya da GitHub Pro/Team planında) Settings → Pages → Source: **GitHub Actions** seçildiğinde yayına girer. O zamana kadar eski adres (https://ceablood.github.io/Nasa-space-apps/) son sürümü (3.12) göstermeye devam eder.
+> Site 28.11.2026'dan beri bu adreste yayında (3.13). Eski adres (ceablood.github.io/Nasa-space-apps) 3.12'de kaldı.
 
 Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 3D web sürümü kaldırıldı; ayrıntı ve geri
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
