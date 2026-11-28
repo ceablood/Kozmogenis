@@ -12,6 +12,100 @@ Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 4.0 — Gezilebilir Mars kolonisi: NPC'ler, görevler, rover, roket, merkezi API, bulut kayıt
+
+Üst menüde yeni **MARS** düğmesi. Eski oyunun bütün ekranları yerinde duruyor; Mars keşif modu onların üstüne kuruldu.
+
+**Mars kolonisi (3B, yazılımla çizim)**
+- 200 m × 200 m alan, ortada koloni (oyun tasarımı; gerçek bir Mars bölgesinin haritası değildir).
+  - 11 yapı: Kontrol Merkezi, 3 Yaşam Alanı, Laboratuvar, Enerji Merkezi, Araç Hangarı, Depolar, Sera,
+    İletişim Kulesi, Roket Alanı.
+  - 5 keşif bölgesi: Büyük Krater, Buz Yatağı, Kaya Mostrası, Kum Tepeleri, Göktaşı Alanı.
+  - Arazide kraterler, kum tepeleri ve 500'den fazla kaya var.
+- Çizim:
+  - 8×8 parçalı arazi, 3 kademe ayrıntı (LOD);
+  - görüş mesafesi ve görüş konisi dışındakiler çizilmez; uzaktaki NPC'ler sade modelle çizilir;
+  - yumuşak güneş gölgeleri, gün döngüsü;
+  - Mars gökyüzü: gündüz karamel rengi, gün batımında mavimsi hale;
+  - gece yıldızlar ve Phobos ile Deimos (gerçek dolanım süreleriyle), uzak dağ siluetleri.
+- Kontroller:
+  - W A S D yürü, SHIFT koş, SPACE zıpla (Mars yerçekimi 3,71 m/s²);
+  - E etkileşim, N NOVA danışmanı, M harita, fareyle sürükleyerek kamera, tekerlek yakınlaştırma.
+  - Dokunmatik ekranda sol altta hareket çubuğu, sağ altta düğmeler çıkar.
+- Kıyafet oksijeni dışarıda azalır; yaşam alanında doldurulur. Bölgelerden günde bir numune alınır;
+  laboratuvarda analiz edilince RP kazandırır.
+
+**NPC'ler ve görevler**
+- 10 kolonist, 5 rol. Her kolonistin davranışı bir durum makinesidir: bekleme, yürüme, çalışma, konuşma, dinlenme.
+  - Görevlerini rolüne ve saate göre seçerler; gece yaşam alanlarına dönerler.
+  - Yol bulma: A* algoritması, yol düzeltme, birbirinden ve oyuncudan kaçınma, takılınca yeniden yol arama.
+  - Performans: uzaktakiler seyrek güncellenir; karede en çok 2 yol araması yapılır.
+- Diyalog seçenekleri: "ne yapıyorsun", "görev var mı", "bir şey öğret" (kaynaklı gerçek bilgi), "yardım edeyim".
+- 8 görevlik zincir: krater numunesi, buz arayışı, rover ehliyeti, geniş tarama, enerji bakımı, göktaşı, yörünge.
+  - Görevler yalnız oyun olaylarıyla ilerler; ödül paradır ve RP'dir.
+
+**Rover**
+- Fizik:
+  - motor, fren ve yuvarlanma direnci; yokuşta Mars yerçekimi;
+  - hıza bağlı direksiyon, el freni, geri vites;
+  - çarpışmada hasar alır; gövde arazi eğimine göre yatar.
+- Batarya: harcama motor gücüne bağlıdır; frende kısmi geri kazanım olur. Hangar önünde şarj edilir; boşalınca aksak modda gider.
+- Takip ve kokpit kamerası (C tuşu). Gösterge paneli: hız, batarya, güç, hasar, eğim, direksiyon.
+
+**Roket (Roket Alanı > ROKET KONTROL PANELİ)**
+- Kalkış benzetimi gerçek Mars sabitleriyle hesaplanır:
+  - GM ve yarıçap;
+  - atmosfer yoğunluğu (yüzeyde ~0,020 kg/m³, ölçek yüksekliği ~11 km);
+  - roket denklemi.
+- Roketin kendisi oyun tasarımıdır: itki 250 kN, Isp 350 s, 30 t yakıt.
+- Otopilot rampadan alçak Mars yörüngesine çıkar (testte 110 × ~250 km, ~3,5 km/s). İtki ve eğim elle de verilebilir; zaman ×1/×4/×10 hızlandırılabilir.
+- Yakıt ajans deposundan yüklenir (40 birim).
+
+**AETHER-X ses yöneticisi**
+- Kategoriler ve ayrı düzeyleri: ortam, araç, NPC, etkileşim, uyarı, müzik (AYARLAR > SES).
+- Konumlu sesler uzaklıkla kısılır ve sağ-sol kanala dağıtılır; 40 m'den uzaktaki ses hiç çalınmaz.
+- Aynı ses art arda çalmaz; kategori başına eşzamanlı ses sınırı var. Kullanılmayan döngüler kendiliğinden kapanır.
+
+**Yapay zekâ: NOVA Mars danışmanı**
+- Oyunu yönetmez. Ona yalnız seçilmiş, salt okunur bir özet verilir. Bu özetle yaptığı işler:
+  - durum özeti çıkarır;
+  - sıradaki adımı önerir;
+  - NPC görev ağırlıkları için öneri verir (NPC modülü yine kendi kararını verir).
+- Ekranlarda her satır etiketlidir: **GERÇEK VERİ** (NASA/TÜBİTAK/TÜİK ya da gerçek fizik), **OYUN SİMÜLASYONU**,
+  **NOVA YORUMU**.
+
+**Çekirdek altyapı (`aetherx/core/`)**
+- Olay yolu: bir abonenin hatası ötekileri durdurmaz. Modül kaydı: art arda hata veren modül devre dışı kalır.
+- Bir ekran hata verirse oyun çökmez; hata günlüğe yazılır ve güvenli ekrana dönülür. Günlük dosyası: `~/.aetherx/gunluk.txt`.
+- **Merkezi API yöneticisi:** bütün NASA ve TÜBİTAK istekleri buradan geçer.
+  - Yenileme aralığı AYARLAR > VERİ'den seçilir (1/5/15/30/60 dk, varsayılan 5). Yalnız son 15 dakikada kullanılan kaynaklar yenilenir.
+  - Gelen veri doğrulanır; hatada bekleme süresi katlanarak uzar.
+  - Son iyi veri cihazda saklanır (`api_onbellek.json`). İnternet yoksa önce bu, sonra oyunla gelen tarihli veri kullanılır.
+- **API anahtarları** oyun dosyalarında yoktur. Yalnız ortam değişkeninde ya da cihazdaki `anahtarlar.json` dosyasında (0600 izinli) tutulur.
+
+**Bulut kayıt: GitHub Gist (varsayılan kapalı)**
+- Kurulum:
+  1. GitHub > Settings > Developer settings > Personal access tokens bölümünden **yalnız "gist" yetkili** bir anahtar oluştur.
+  2. Anahtarı AYARLAR > VERİ > GitHub anahtarı alanına gir; Bulut kaydı'nı aç.
+- Kampanya, ayarlar ve son API verileri hesabındaki **gizli** bir gist'e (`aetherx_kayit.json`) gönderilir.
+- Bağlantı yokken kayıt kuyrukta bekler, internet gelince gönderilir. Bulutta daha yeni bir kayıt varsa
+  kendiliğinden yazılmaz; "BULUTTAN YÜKLE" ile sen seçersin.
+- Anahtar girilmezse oyun yalnız yerel kayıtla çalışır ve ekranda "yapılandırılmadı" yazar.
+- **Test durumu:** bulut modülü yerel sahte bir GitHub sunucusuyla test edildi. Gerçek bir GitHub hesabıyla
+  denenmedi (bu ortamda kullanıcı anahtarı yok).
+
+**Bilinen sınırlar (dürüst liste)**
+- Mars keşif modunun metinleri yalnız Türkçe. Öteki dillerde bu ekranlar Türkçe görünür.
+- "Grafiklerin yeniden düzenlenmesi" bu sürümde Mars moduna yapıldı. Eski ekranların (ajans, hangar, uçuş…) görünümü değişmedi.
+- Çizim yazılımla yapılır (GPU yok). Test makinesinde Mars ekranında ölçülen kare süreleri:
+  - düşük kalite ~11 ms;
+  - yüksek kalite ~22 ms;
+  - ultra ~26 ms;
+  - kamera hareketliyken 5–8 ms daha fazla.
+- Roket kalkışında 3B görüntü 600 m'de sabitlenir; uçuşun kalanı kontrol panelindeki yörünge çiziminden izlenir.
+- Tarayıcıda yalnız NASA EONET canlıdır; öteki kaynaklar CORS izni vermediği için tarihli veriyle çalışır.
+  Bulut kaydı tarayıcıda da çalışacak biçimde yazıldı (GitHub API'si CORS'a izin verir), ama tarayıcıda denenmedi.
+
 ## Sürüm 3.13 — Ana dil Türkçe, NOVA seslendirmesi, TÜİK · TÜBİTAK · NASA canlı verisi
 
 **Ana dil Türkçe**

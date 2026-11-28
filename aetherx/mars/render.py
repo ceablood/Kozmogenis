@@ -169,6 +169,8 @@ class Renderer:
                 draw_glow(v, (int(sx[0]), int(sy[0])), int(h * 0.09), (255, 236, 200), 0.5)
                 pygame.draw.circle(v, (255, 248, 230), (int(sx[0]), int(sy[0])), max(2, int(h * 0.012)))
         fog_col = tuple(int(c) for c in (np.array((200, 150, 110)) * (0.35 + 0.65 * day)))
+        self._night_sky(v, eye, f, r, u, fpx, cx, cy, day, hour)
+        self._ridges(v, f, r, u, fpx, cx, cy, day, fog_col)
         # ufuk altı zemin dolgusu: kameranın hemen altındaki (yakın düzlemde kırpılan) arazinin yerini tutar
         dh = np.array((f[0], 0.0, f[2]), F32)
         if float(np.linalg.norm(dh)) > 1e-3:
@@ -223,6 +225,74 @@ class Renderer:
         self.stats = {"chunks": n_ch, "faces": (len(tp["P"]) if tp else 0) + (len(op["P"]) if op else 0), "scale": scale}
         self.last = (eye, f, r, u, fpx * rect.w / w, rect.w / 2 + rect.x, rect.h / 2 + rect.y)
 
+    # ------------------------------------------------------------ gökyüzü ayrıntıları
+    def _dir_to_screen(self, d, f, r, u, fpx, cx, cy):
+        z = float(d @ f)
+        if z <= 0.02:
+            return None
+        return cx + fpx * float(d @ r) / z, cy - fpx * float(d @ u) / z
+
+    def _night_sky(self, v, eye, f, r, u, fpx, cx, cy, day, hour):
+        """Gece: yıldızlar + Mars'ın iki gerçek uydusu. Phobos ~7 sa 39 dk'da bir dolanır ve batıdan doğar;
+        Deimos ~30 sa 18 dk (NASA). Gökyüzündeki konumları bu periyotlarla döner (yükseklikler sadeleştirilmiş)."""
+        k = max(0.0, 1.0 - day * 2.2)
+        if k <= 0.02:
+            return
+        if not hasattr(self, "_stars"):
+            rng = np.random.default_rng(11)
+            d = rng.normal(size=(420, 3)).astype(F32)
+            d[:, 1] = np.abs(d[:, 1]) + 0.05
+            self._stars = (d / np.linalg.norm(d, axis=1, keepdims=True), rng.uniform(0.35, 1.0, 420))
+        D, B = self._stars
+        z = D @ f
+        ok = z > 0.05
+        sx = cx + fpx * (D @ r)[ok] / z[ok]
+        sy = cy - fpx * (D @ u)[ok] / z[ok]
+        w, h = v.get_size()
+        for x, y, b in zip(sx.tolist(), sy.tolist(), B[ok].tolist()):
+            if 0 <= x < w and 0 <= y < h:
+                c = int(255 * b * k)
+                v.set_at((int(x), int(y)), (c, c, min(255, c + 20)))
+        for name, period, size, el in (("phobos", 7.65, 0.012, 0.55), ("deimos", 30.3, 0.006, 0.8)):
+            a = -(hour / period) * math.tau                      # batıdan doğuya ters yönde (Phobos batıdan doğar)
+            d = np.array((math.cos(a), el * abs(math.sin(a)) + 0.08, math.sin(a)), F32)
+            d /= np.linalg.norm(d)
+            p = self._dir_to_screen(d, f, r, u, fpx, cx, cy)
+            if p and 0 <= p[0] < w and 0 <= p[1] < h:
+                rad = max(2, int(h * size))
+                draw_glow(v, (int(p[0]), int(p[1])), rad * 3, (200, 190, 170), 0.35 * k)
+                pygame.draw.circle(v, (int(170 * k + 20), int(150 * k + 20), int(130 * k + 20)), (int(p[0]), int(p[1])), rad)
+
+    def _ridges(self, v, f, r, u, fpx, cx, cy, day, fog_col):
+        """Uzak dağ siluetleri (krater kenarları): ufukta, kamera dönüşüyle doğru kayan iki katman."""
+        w, h = v.get_size()
+        if not hasattr(self, "_ridge"):
+            rng = np.random.default_rng(5)
+            a = np.linspace(0, math.tau, 361)
+            layers = []
+            for amp, nfreq in ((0.035, 7), (0.022, 13)):
+                e = np.zeros_like(a)
+                for _ in range(nfreq):
+                    e += rng.uniform(0.2, 1.0) * np.sin(a * rng.integers(1, 12) + rng.uniform(0, math.tau))
+                e = (e - e.min()) / (e.max() - e.min())
+                layers.append(amp * (0.3 + e))
+            self._ridge = (a, layers)
+        a, layers = self._ridge
+        sky_c = np.array(fog_col, F32)
+        for li, el in enumerate(layers):
+            col = sky_c * (0.78 - 0.1 * li) + np.array((70, 40, 30), F32) * (0.2 + 0.1 * li) * (0.4 + 0.6 * day)
+            D = np.stack((np.cos(a), el, np.sin(a)), -1).astype(F32)
+            z = D @ f
+            ok = z > 0.05
+            if ok.sum() < 3:
+                continue
+            xs = cx + fpx * (D @ r)[ok] / z[ok]
+            ys = cy - fpx * (D @ u)[ok] / z[ok]
+            order = np.argsort(xs)
+            xs, ys = xs[order], ys[order]
+            pts = [(float(xs[0]), float(h))] + list(zip(xs.tolist(), ys.tolist())) + [(float(xs[-1]), float(h))]
+            pygame.draw.polygon(v, tuple(int(c) for c in np.clip(col, 0, 255)), pts)
+
     def _draw_pass(self, v, pk, eye, f, r, u, fpx, cx, cy, sun, sun_col, sky, gnd, day, fog_col, objects):
         if pk is None:
             return
@@ -230,14 +300,17 @@ class Renderer:
                    fog=self._fog)
 
     def _shadows(self, v, packs, sun, eye, f, r, u, fpx, cx, cy, day):
+        """Güneş yönünde zemine izdüşen gölgeler. Yarım çözünürlüklü maskeye çizilip büyütülür (yumuşak kenar, ~4 kat
+        daha az piksel); zemine yapışık yüzler (taban plakaları, rampa) gölge üretmez."""
         pk = concat_packs([p for p in packs if p is not None])
         if pk is None:
             return
         P, n, cnt = pk["P"], pk["n"], pk["cnt"]
-        lit = (n @ sun) > 0.02
         cen = pk["cen"]
+        lit = (n @ sun) > 0.02
         d = np.hypot(cen[:, 0] - eye[0], cen[:, 2] - eye[2])
-        lit &= d < 60                                           # gölgeler yakında (performans)
+        lit &= d < 55
+        lit &= (P[:, :, 1].max(1) - self.world.height(cen[:, 0], cen[:, 2])) > 0.35     # yerden yükselen yüzler
         P, cnt = P[lit], cnt[lit]
         if not len(P):
             return
@@ -246,10 +319,15 @@ class Renderer:
         t = (flat[:, 1] - g) / max(0.06, float(sun[1]))
         G = flat - sun[None, :] * t[:, None]
         G[:, 1] = self.world.height(G[:, 0], G[:, 2]) + 0.03
-        _x, _y, z, sx, sy = self.project(G, eye, f, r, u, fpx, cx, cy)
+        hs = 0.5
+        _x, _y, z, sx, sy = self.project(G, eye, f, r, u, fpx * hs, cx * hs, cy * hs)
         z, sx, sy = z.reshape(-1, 4), sx.reshape(-1, 4), sy.reshape(-1, 4)
         ok = z.min(1) > 0.3
-        m = self.mask
+        w, h = v.get_size()
+        hw, hh = max(2, int(w * hs)), max(2, int(h * hs))
+        m = getattr(self, "_mask_h", None)
+        if m is None or m.get_size() != (hw, hh):
+            m = self._mask_h = pygame.Surface((hw, hh))
         m.fill((255, 255, 255))
         k = int(255 * (1 - 0.5 * day))
         col = (k, k, min(255, k + 20))
@@ -258,4 +336,5 @@ class Renderer:
         poly = pygame.draw.polygon
         for j in range(len(PT)):
             poly(m, col, PT[j][:C[j]])
-        v.blit(m, (0, 0), special_flags=pygame.BLEND_MULT)
+        pygame.transform.smoothscale(m, (w, h), self.mask)
+        v.blit(self.mask, (0, 0), special_flags=pygame.BLEND_MULT)

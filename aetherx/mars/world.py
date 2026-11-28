@@ -196,6 +196,10 @@ class World:
                 t = 0.5 + 0.5 * math.sin(cx * 0.31 + cz * 0.17) * math.cos(cz * 0.23)
                 t = min(1.0, max(0.0, t * 0.85 + r.random() * 0.12))
                 col = [SAND[k] * (1 - t) + SAND2[k] * t for k in range(3)]
+                slope = abs(float(Y[a + 1, b] - Y[a, b])) + abs(float(Y[a, b + 1] - Y[a, b]))
+                if slope / step > 0.45:                       # dik yamaç: açığa çıkmış koyu ana kaya
+                    k = min(1.0, (slope / step - 0.45) * 1.6)
+                    col = [col[c] * (1 - k * 0.6) + (92, 70, 62)[c] * k * 0.6 for c in range(3)]
                 if hy < -1.0:                                # krater tabanı ve çukurlar koyu
                     k = min(1.0, (-1.0 - hy) / 3.0)
                     col = [col[c] * (1 - k) + DARK[c] * k for c in range(3)]

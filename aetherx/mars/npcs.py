@@ -300,11 +300,31 @@ class Colonists:
             a.state, a.timer = a._prev if a._prev[0] != "talk" else ("idle", 1.0)
         self.talking = None
 
+    _lod = {}
+
+    @classmethod
+    def lod_pack(cls, col):
+        """Uzak NPC için 10 yüzlü sade model (gövde + kask); renk başına bir kez kurulur."""
+        key = tuple(col)
+        pk = cls._lod.get(key)
+        if pk is None:
+            from ..colony3d import Mesh, pack_faces
+            m = Mesh()
+            m.box(0, 0, 0.0, 0.45, 0.3, 1.25, (200, 150, 120), side_col=tuple(int(c * 0.8) for c in col))
+            m.box(0, 0, 1.25, 0.34, 0.34, 0.34, (230, 230, 236))
+            pk = cls._lod[key] = pack_faces(m.faces)
+        return pk
+
     def packs(self):
+        from .render import transform_pack
         out = []
         p = self.player
         for a in self.npcs:
-            if a.hidden or math.hypot(a.x - p.x, a.z - p.z) > 70:
+            d = math.hypot(a.x - p.x, a.z - p.z)
+            if a.hidden or d > 45:
+                continue
+            if d > 18:                                       # LOD: uzakta sade model
+                out.append(transform_pack(self.lod_pack(a.p.col), a.x, a.y, a.z, a.heading))
                 continue
             st, job, carry = a.pose()
             out.append(colonist_packed(a.x, a.y, a.z, a.heading, a.p.col, a.phase, st, carry, "mars", job, a.p.skin))
