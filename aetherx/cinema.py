@@ -367,10 +367,13 @@ _BLOOM = {"n": 0, "big": None}
 
 
 def bloom(surf, strength=0.85, threshold=128):
-    """Parlak alanlardan yumuşak ışık taşması (çok kademeli bulanık), toplamsal.
-    İnce yazılar küçültmede ortalanıp eşik altında kaldığı için keskin kalır.
-    Optimizasyon: şiddet çarpımı 1/4 çözünürlükte yapılır; bulanık katman iki karede bir yenilenir
-    (parlama hâlesi zaten çok yumuşak, bir karelik gecikme görünmez)."""
+    """Fiziksel kamera parlamasına yakın, çok ölçekli ışık taşması (toplamsal):
+      1) Yumuşak eşik ("diz"): eşiğin hemen altındaki pikseller de az miktar katkı verir; sert kenarlı lekeler olmaz.
+         (keskin eşik + eşiğin 3/4'ünde 1/4 güçte ikinci geçiş; orta tonlara sis bindirmez)
+      2) Üç ölçek: dar hâle (1/8), orta (1/16), geniş (1/32) — ağırlık 0,5 / 0,3 / 0,2. Parlak noktanın çevresinde
+         keskin bir çekirdek ve uzağa doğru sönen geniş ışık oluşur.
+      3) Hafif sıcak renk (kırmızı-sarı tarafı biraz güçlü): film/lens tepkisi; beyaz ışıklar soğuk görünmez.
+    İnce yazılar küçültmede ortalanıp eşik altında kaldığı için keskin kalır. Bulanık katman iki karede bir yenilenir."""
     if not enabled() or strength <= 0.02 or not i18n.quality().get("bloom"):
         return
     w, h = surf.get_size()
@@ -379,24 +382,35 @@ def bloom(surf, strength=0.85, threshold=128):
     big = B["big"]
     if big is None or big.get_size() != (w, h) or B["n"] % 2 == 0 or B.get("k") != strength:
         try:
-            s1 = pygame.transform.smoothscale(surf, (max(1, w // 8), max(1, h // 8)))
+            base = pygame.transform.smoothscale(surf, (max(1, w // 8), max(1, h // 8)))
         except (ValueError, pygame.error):
             return
-        s1.fill((threshold,) * 3, special_flags=pygame.BLEND_RGB_SUB)
-        s2 = pygame.transform.smoothscale(s1, (max(1, w // 24), max(1, h // 24)))       # geniş hale
-        s2 = pygame.transform.smoothscale(s2, s1.get_size())
-        s1.blit(s2, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
-        s1 = pygame.transform.smoothscale(s1, (max(1, w // 4), max(1, h // 4)))
-        m = int(255 * min(1.0, strength))
-        s1.fill((m, m, m), special_flags=pygame.BLEND_RGB_MULT)
+        s1 = base.copy()
+        s1.fill((threshold,) * 3, special_flags=pygame.BLEND_RGB_SUB)            # keskin eşik
+        knee = base                                                                  # yumuşak diz: eşiğin 3/4'ü, 1/4 güç
+        knee.fill((threshold * 3 // 4,) * 3, special_flags=pygame.BLEND_RGB_SUB)
+        knee.fill((64, 64, 64), special_flags=pygame.BLEND_RGB_MULT)
+        s1.blit(knee, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        sz = s1.get_size()
+        acc = s1.copy()
+        acc.fill((128, 128, 128), special_flags=pygame.BLEND_RGB_MULT)            # dar çekirdek ×0,5
+        for div, wgt in ((2, 77), (4, 51)):                                         # orta ×0,3, geniş ×0,2
+            t = pygame.transform.smoothscale(s1, (max(1, sz[0] // div), max(1, sz[1] // div)))
+            t = pygame.transform.smoothscale(t, (max(1, sz[0] // (div * 2)), max(1, sz[1] // (div * 2))))
+            t = pygame.transform.smoothscale(t, sz)
+            t.fill((wgt, wgt, wgt), special_flags=pygame.BLEND_RGB_MULT)
+            acc.blit(t, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        acc = pygame.transform.smoothscale(acc, (max(1, w // 4), max(1, h // 4)))
+        m = min(1.0, strength)                                                      # ağırlıklar toplamı 1
+        acc.fill((min(255, int(255 * m)), int(255 * m * 0.94), int(255 * m * 0.84)),
+                 special_flags=pygame.BLEND_RGB_MULT)
         if WEB:
-            # tarayıcıda tam ekran smoothscale ~4,5 ms: yarıya yumuşak, sonra 2x büyüt (~2 ms; hâle zaten bulanık)
-            half = pygame.transform.smoothscale(s1, (max(1, w // 2), max(1, h // 2)))
+            half = pygame.transform.smoothscale(acc, (max(1, w // 2), max(1, h // 2)))
             big = B["big"] = pygame.transform.scale(half, (w, h))
         elif big is None or big.get_size() != (w, h):
-            big = B["big"] = pygame.transform.smoothscale(s1, (w, h))
+            big = B["big"] = pygame.transform.smoothscale(acc, (w, h))
         else:
-            pygame.transform.smoothscale(s1, (w, h), big)
+            pygame.transform.smoothscale(acc, (w, h), big)
         B["k"] = strength
     surf.blit(big, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
 

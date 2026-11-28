@@ -659,12 +659,24 @@ class ExploreScene(Scene):
                 packs.extend(fn())
         return packs
 
+    def ao_items(self):
+        """Temas gölgesi alacak hareketli nesneler: (x, z, yarıçap)."""
+        out = []
+        if not self.player.hidden:
+            out.append((self.player.x, self.player.z, 0.5))
+        if self.rover is not None:
+            out.append((self.rover.x, self.rover.z, 2.3))
+        col = self.modules.get("npcs")
+        if col is not None:
+            out.extend((a.x, a.z, 0.45) for a in col.npcs if not a.hidden)
+        return out
+
     def draw(self, surf):
         if not self.game.s or self.player is None:
             surf.fill((10, 8, 12))
             return
         rect = pygame.Rect(0, 0, W, H)
-        self.r.draw(surf, rect, self.hour(), self.dynamic_packs())
+        self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
         self.draw_hud(surf)
         self.draw_widgets(surf)
 

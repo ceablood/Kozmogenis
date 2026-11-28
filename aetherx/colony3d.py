@@ -1114,6 +1114,19 @@ class Colony3D:
             out = out * (0.86 + 0.14 * ao[:, None]) + (1 - ao[:, None]) * np.array((0.012, 0.0, 0.03), F32)
         else:
             out = lin * (amb + dif)
+        if cine and objects:
+            # parlak yansıma (Blinn-Phong): cam ve metal yüzeylerde güneşin küçük, keskin parıltısı; boya ve kayada çok az
+            hv = L[None, :] - vdir
+            hv = hv / np.maximum(np.linalg.norm(hv, axis=1, keepdims=True), 1e-6)
+            nh = np.clip((n * hv).sum(1), 0, 1)
+            c8 = cols
+            sat = c8.max(1) - c8.min(1)
+            glass = (c8[:, 2] > c8[:, 0] * 1.2) & (c8[:, 2] > 90)
+            metal = (sat < 28) & (c8.max(1) > 110) & (c8.max(1) < 225)
+            gloss = np.where(glass, 0.9, np.where(metal, 0.35, 0.05)).astype(F32)
+            power = np.where(glass, 64.0, np.where(metal, 24.0, 8.0)).astype(F32)
+            lit = (n @ L) > 0
+            out += ((nh ** power) * gloss * lit)[:, None] * sun_col[None, :] * 0.9
         if cine:
             # güçlü, renkli kenar ışığı: güneşin tamamlayıcısı (gündüz camgöbeği, akşam macenta)
             rim = np.clip(1 - np.abs((n * vdir).sum(1)), 0, 1) ** 3
