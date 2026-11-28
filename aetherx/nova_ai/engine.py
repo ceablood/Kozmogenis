@@ -75,12 +75,19 @@ INTENT_WORDS = {
              "gidebilir miyim", "can i go", "nasil giderim", "what do i need", "requirements", "gereksinim"),
     "quiz": ("bana soru sor", "soru sor", "quiz", "bilgi yarismasi", "test me", "sinav", "trivia", "yarisma"),
     "asteroids": ("asteroit", "asteroid", "yakin gecis", "close approach", "dunyaya yaklasan", "near earth", "neo",
-                  "gok tasi yaklasiyor", "carpacak mi", "will it hit", "yaklasan asteroit"),
+                  "gok tasi yaklasiyor", "yaklasan asteroit"),
+    "impact_risk": ("carpacak mi", "will it hit", "carpma olasiligi", "carpma riski", "impact risk", "impact probability",
+                    "sentry", "dunyaya carpar mi", "dunyaya carpacak", "tehlikeli asteroit", "hazardous asteroid", "torino",
+                    "palermo"),
+    "fireballs": ("bolid", "fireball", "fireballs", "ates topu", "meteor patlamasi", "gokyuzunde patlayan", "atmosferde patlayan",
+                  "goktasi dustu", "gok tasi dustu", "meteor dustu", "bolide"),
+    "tubitak_news": ("tubitak", "tubitak haber", "tubitak duyuru", "tubitak cagri", "tubitak destek", "tubitakta ne var",
+                     "turkiye bilim haberleri"),
     "exoplanets": ("kac otegezegen", "otegezegen sayisi", "how many exoplanets", "exoplanet count", "kac gezegen kesfedildi",
                    "kesfedilen gezegen", "otegezegen kesfi"),
     "earth_events": ("dogal afet", "orman yangini", "orman yanginlari", "yanginlar", "yangin", "wildfire", "wildfires", "fires", "eonet", "dogal olay", "natural events", "volkan",
                      "yanardag", "kasirga", "hurricane", "dunyada neler oluyor", "what is happening on earth", "sel", "flood"),
-    "chance": ("ihtimal", "olasilik", "sans", "basarir miyim", "basarir mi", "chance", "probability", "odds", "riskli mi",
+    "chance": ("ihtimal", "ihtimalim", "basari ihtimali", "basari ihtimalim", "olasilik", "sans", "basarir miyim", "basarir mi", "chance", "probability", "odds", "riskli mi",
                "basari orani", "will i succeed", "will it work", "tutar mi"),
     "convert": ("kac km/sa", "kac km/s", "kac km", "kac kelvin", "kelvin", "fahrenheit", "convert", "cevir", "in km",
                 "in km/h", "to km"),
@@ -150,6 +157,10 @@ INTENT_WORDS_ML = {
     "quiz": ("quiz", "quizz", "frag mich", "interroge moi", "preguntame", "викторин", "задай вопрос"),
     "asteroids": ("asteroid", "asteroiden", "erdnah", "asteroide", "asteroides", "geocroiseur", "cercanos a la tierra",
                   "астероид", "сближени"),
+    "impact_risk": ("einschlag", "einschlagsrisiko", "einschlagswahrscheinlichkeit", "risque d impact", "probabilite d impact",
+                    "riesgo de impacto", "probabilidad de impacto", "столкновени", "угроза столкновения"),
+    "fireballs": ("feuerball", "feuerkugel", "boliden", "boule de feu", "bolide", "bola de fuego", "bolido", "болид", "огненный шар"),
+    "tubitak_news": ("tubitak", "тюбитак"),
     "exoplanets": ("exoplaneten", "wie viele exoplaneten", "exoplanetes", "combien d exoplanetes", "exoplanetas",
                    "cuantos exoplanetas", "экзопланет"),
     "earth_events": ("waldbrand", "waldbrande", "naturereignis", "naturkatastrophe", "feux de foret", "incendies", "catastrophe",
@@ -161,7 +172,7 @@ for _k, _v in INTENT_WORDS_ML.items():
     INTENT_WORDS[_k] = tuple(INTENT_WORDS.get(_k, ())) + _v
 
 # Genel sözcüklerle tetiklenen niyetler daha düşük ağırlık alır (özgül niyet kazansın)
-INTENT_WEIGHT = {"facts": 0.4, "status": 0.8, "distance": 0.9, "size": 0.8, "mass": 0.8, "transfer": 0.9, "joke": 1.3}
+INTENT_WEIGHT = {"facts": 0.4, "status": 0.8, "distance": 0.9, "size": 0.8, "mass": 0.8, "transfer": 0.9, "joke": 1.3, "impact_risk": 1.3}
 
 # Bir niyet bir gök cismi gerektiriyorsa (bağlamdan da gelebilir)
 BODY_INTENTS = {"gravity", "temp", "day", "year", "distance", "moons", "atmo", "size", "mass", "escape", "missions", "hazards",
@@ -348,6 +359,8 @@ class NovaAI:
                 scores["compare"] += 1.5
         if "transfer" in scores and len(bodies) < 2 and not LX.has_any(norm, ("dan", "den", "tan", "ten", "from", "to", "a", "e", "ya", "ye")):
             scores["transfer"] *= 0.4                      # "Ay'da bir gün ne kadar sürer" yolculuk sorusu değil
+        if "impact_risk" in scores and "asteroids" in scores:   # "asteroit çarpma riski": risk sorusu, geçiş listesi değil
+            scores["impact_risk"] += scores["asteroids"]
         if bodies and not scores:
             scores["facts"] = 0.5
         if nums and ("rocket_eq" in scores or LX.has_any(norm, ("isp",))):
@@ -392,6 +405,12 @@ class NovaAI:
             txt, c = LV.asteroids(self.tr_)
             self._conf = max(self._conf, c) if self._conf else c
             return txt
+        if intent == "impact_risk":
+            return LV.impact_risk(self.tr_)[0]
+        if intent == "fireballs":
+            return LV.fireballs(self.tr_)[0]
+        if intent == "tubitak_news":
+            return LV.tubitak_news(self.tr_, norm)[0]
         if intent == "exoplanets":
             return LV.exoplanets(self.tr_)[0]
         if intent == "earth_events":

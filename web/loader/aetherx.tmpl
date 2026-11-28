@@ -1,4 +1,4 @@
-<html lang="en"><script src="{{cookiecutter.cdn}}pythons.js" type=module id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES=42 data-COLUMNS=132 data-os="vtx,snd,gui" async defer>#<!--
+<html lang="tr"><script src="{{cookiecutter.cdn}}pythons.js" type=module id="site" data-python="python{{cookiecutter.PYBUILD}}" data-LINES=42 data-COLUMNS=132 data-os="vtx,snd,gui" async defer>#<!--
 
 print("""
 Loading {{cookiecutter.title}} from {{cookiecutter.archive}}.apk
@@ -178,7 +178,7 @@ function show_infobox() {
 
 </script>
 
-    <title>AETHER-X — Space Agency Command Simulation</title>
+    <title>AETHER-X — Uzay Ajansı Komuta Simülasyonu</title>
     <meta name="theme-color" content="#05070d">
     <meta name="description" content="AETHER-X: a space agency, rocket, landing, rover and colony game built on NASA imagery and NASA data.">
     <meta charset="UTF-8">
@@ -355,18 +355,18 @@ body { background: #05070d !important; color: #e8ecf2; font-family: Inter, "Sego
   <div class="kz-top">
     <div class="kz-kick">SPACE AGENCY · COLONY · CIVILISATION</div>
     <h1 class="kz-title">AETHER-X</h1>
-    <div class="kz-sub">Planets rendered with NASA imagery and NASA data</div>
+    <div class="kz-sub">Gezegenler NASA görüntüleri ve NASA verileriyle çizilir</div>
   </div>
   <div class="kz-planets" id="kzplanets"></div>
-  <div class="kz-src">Imagery: NASA SVS Blue Marble · NASA LRO · NASA Mars Trek (Viking) · NASA/JPL Cassini — Data: NASA NSSDC Planetary Fact Sheet</div>
+  <div class="kz-src">Görüntüler: NASA SVS Blue Marble · NASA LRO · NASA Mars Trek (Viking) · NASA/JPL Cassini — Veri: NASA NSSDC Gezegen Bilgi Tablosu</div>
   <div class="kz-load">
     <div class="kz-stages" id="kzstages"></div>
     <div class="kz-bar"><div id="kzfill"></div><div class="kz-shine"></div></div>
-    <div class="kz-meta"><span id="kzlabel">Starting…</span><span id="kzpct"></span></div>
+    <div class="kz-meta"><span id="kzlabel">Başlatılıyor…</span><span id="kzpct"></span></div>
   </div>
   <div class="kz-fact" id="kzfact"></div>
-  <button class="kz-start" id="kzstart">TAP TO START</button>
-  <div class="kz-foot">The first launch downloads Python, pygame and numpy into your browser (~20 MB); later launches are faster.</div>
+  <button class="kz-start" id="kzstart">BAŞLAMAK İÇİN DOKUN</button>
+  <div class="kz-foot">İlk açılışta Python, pygame ve numpy tarayıcına indirilir (~20 MB); sonraki açılışlar daha hızlıdır.</div>
 </div>
 
 
@@ -392,7 +392,7 @@ height="{{cookiecutter.height}}px"
     oncontextmenu="event.preventDefault()" tabindex=1 hidden>
     </canvas>
 
-    <div id="infobox">Loading, please wait ...</div>
+    <div id="infobox">Yükleniyor, lütfen bekle…</div>
 
     <div id=html></div>
 
@@ -616,7 +616,7 @@ frameborder="1"
     g.drawImage(p.tmp, 0, 0);
   }
   // --- aşamalar ve ilerleme (pygbag'in kendi durum alanlarından okunur)
-  var STAGES = ['Page and NASA imagery', 'Python runtime', 'Game package', 'Ready'];
+  var STAGES = ['Sayfa ve NASA görüntüleri', 'Python çalışma ortamı', 'Oyun paketi', 'Hazır'];
   var st = document.getElementById('kzstages');
   st.innerHTML = STAGES.map(function (s) { return '<div>' + s + '</div>'; }).join('');
   var stEls = st.children, stage = 0, shown = 0, ready = false, hiding = false;
@@ -659,7 +659,7 @@ frameborder="1"
     shown = Math.max(shown, Math.min(want, 1));
     document.getElementById('kzfill').style.width = (shown * 100).toFixed(1) + '%';
     document.getElementById('kzpct').textContent = Math.round(shown * 100) + '%';
-    var lbl = starting ? 'Starting game…' : ready ? 'Ready' : (/install/i.test(it) ? it : (stxt && !/^Downloading\.\.\.$/i.test(stxt) ? stxt : (started ? 'Unpacking game package…' : 'Downloading Python and pygame…')));
+    var lbl = starting ? 'Oyun başlatılıyor…' : ready ? 'Hazır' : (/install/i.test(it) ? 'Modüller kuruluyor…' : (stxt && !/^Downloading\.\.\.$/i.test(stxt) ? stxt : (started ? 'Oyun paketi açılıyor…' : 'Python ve pygame indiriliyor…')));
     document.getElementById('kzlabel').textContent = lbl;
   }
   setInterval(poll, 250);

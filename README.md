@@ -12,6 +12,53 @@ Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 3.13 — Ana dil Türkçe, NOVA seslendirmesi, TÜİK · TÜBİTAK · NASA canlı verisi
+
+**Ana dil Türkçe**
+- Oyun her açılışta Türkçe başlar (yeni kurulumda da, eski tercih dosyasında İngilizce kayıtlı olsa da).
+- AYARLAR > DİL'den o oturum için başka dil seçilebilir (İngilizce, Almanca, Fransızca, İspanyolca, Rusça).
+- Tarayıcıdaki yükleme sayfası da Türkçe: başlık, aşamalar, "BAŞLAMAK İÇİN DOKUN".
+
+**NOVA seslendirmesi** (AYARLAR > SES > Seslendirme, varsayılan açık)
+- NOVA'nın konuşmaları gerçek sesle okunur. Metin konuşmadan önce temizlenir:
+  - birimler okunur biçime çevrilir ("3,70 m/s²" → "3,70 metre bölü saniye kare", "-65 °C" → "eksi 65 derece");
+  - madde işaretleri ve kaynak notları okunmaz;
+  - uzun yanıtların ilk cümleleri okunur, tamamı ekranda kalır.
+- **Tarayıcı:** cihazın kendi sesi kullanılır (Web Speech API).
+  - Yalnız oyunun dilinde bir ses varsa konuşur; yanlış aksanla okumaz.
+  - Varsa doğal/sinirsel sesler seçilir (ör. Edge'de "Microsoft Emel Online (Natural)").
+  - Ses kalitesi cihaza ve tarayıcıya bağlıdır. Dilde ses yoksa eski robot bipleri çalar.
+- **Masaüstü:** açık kaynak Piper TTS ve Türkçe "fahrettin" sesi, çevrimdışı çalışır.
+  - Model ~60 MB olduğu için oyunla gelmez. Bir kez `python tools/ses_kur.py` çalıştırılır; dosya SHA-256 ile doğrulanır.
+  - Sentez arka planda yapılır, oyun donmaz (bu makinede 4,7 saniyelik cümle 0,23 saniyede hazırlandı).
+  - Lisans notu: ses veri seti CC0. Model İngilizce "lessac" sesinden ince ayarlanmıştır; lessac veri seti yalnız
+    ticari olmayan kullanım içindir.
+  - Masaüstü sesi yalnız Türkçe okur; öteki dillerde bip çalar.
+- Ses düzeyi: AYARLAR > SES > NOVA sesi. Denemek için: AYARLAR > SES > Ses testi > NOVA.
+
+**Canlı veri: TÜİK, TÜBİTAK, NASA** (API anahtarı yok, hepsi resmî ve anahtarsız uç noktalar)
+
+| Kaynak | Uç nokta | NOVA'ya sor | Masaüstü | Tarayıcı |
+|---|---|---|---|---|
+| TÜİK Nüfus İstatistikleri Portalı | nip.tuik.gov.tr (23 il göstergesi) | "İzmir nüfusu", "Ankara ortanca yaş" | canlı | oyunla gelen 28.11.2026 verisi |
+| TÜBİTAK duyuruları | tubitak.gov.tr/tr/rss.xml | "TÜBİTAK'ta ne var", "TÜBİTAK çağrıları" | canlı | oyunla gelen 28.11.2026 anlık görüntüsü |
+| NASA/JPL Sentry (çarpma riski) | ssd-api.jpl.nasa.gov/sentry.api | "Dünyaya asteroit çarpacak mı?" | canlı | anlık görüntü |
+| NASA/JPL Fireball (bolidler) | ssd-api.jpl.nasa.gov/fireball.api | "son bolid nerede düştü" | canlı | anlık görüntü |
+| NASA/JPL yakın geçişler | ssd-api.jpl.nasa.gov/cad.api | "yaklaşan asteroitler" | canlı | anlık görüntü |
+| NASA Ötegezegen Arşivi | exoplanetarchive.ipac.caltech.edu | "kaç ötegezegen var" | canlı | anlık görüntü |
+| NASA EONET | eonet.gsfc.nasa.gov | "orman yangınları" | canlı | **canlı** |
+
+- NOVA odasına girince istekler arka planda başlar; oyun beklemez. TÜİK portalından 23 gösterge 4 eşzamanlı istekle,
+  6 saatte bir indirilir. Biçimi beklenenden farklı gelen dosya kullanılmaz, o gösterge için paketteki veri kalır.
+- Her yanıtın sonunda kaynağın canlı mı yoksa tarihli anlık görüntü mü olduğu yazılır, ör. "(NASA, canlı veri, 2026-11-28 12:12)",
+  "TÜİK …, canlı veri (2026-11-28 12:12 · 22/23)" (23 göstergeden 22'si indi demek).
+- **Tarayıcı sınırı:** TÜİK, TÜBİTAK ve JPL sunucuları başka sitelerden okunmaya izin vermiyor (CORS başlığı yok). Bu yüzden
+  tarayıcı sürümünde yalnız EONET canlıdır; ötekiler oyunla gelen tarihli verilerle yanıtlanır ve bu yanıtta belirtilir.
+- TÜBİTAK UZAY ve Bilim ve Teknik dergisi sitelerinin veri arayüzleri (WordPress REST) kurum tarafından kapatılmış
+  ("REST API erişimi kapalı"); kullanılabilen resmî akış TÜBİTAK RSS'idir. Duyurular Türkçe yayımlandığı için başlıklar
+  her dilde Türkçe gösterilir.
+- Yeni sorular altı dilde anlaşılır ve yanıtlanır ("Einschlagsrisiko", "болид", "boule de feu" …).
+
 ## Sürüm 3.12 — NOVA altı dilde, genişletilmiş TÜİK verisi, kolonide 45 FPS koruması
 
 **NOVA: Almanca, Fransızca, İspanyolca, Rusça**

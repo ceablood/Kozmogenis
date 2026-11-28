@@ -12,6 +12,9 @@ Kaynak: TÜİK Nüfus İstatistikleri Portalı (nip.tuik.gov.tr) il düzeyi gös
 import json
 import math
 import os
+import sys
+import threading
+import time
 
 from . import lexicon as LX
 from .tx import pick as _pick
@@ -94,7 +97,80 @@ def data():
 
 def source_line(tr_):
     d = data()
+    if d.get("_live"):
+        return (_pick(tr_, f"Kaynak: TÜİK Nüfus İstatistikleri Portalı, canlı veri ({d['_live']}).",
+                      f"Source: TurkStat (TÜİK) Population Statistics Portal, live data ({d['_live']})."))
     return (_pick(tr_, f"Kaynak: TÜİK Nüfus İstatistikleri Portalı, {d['fetched']} tarihli veri.", f"Source: TurkStat (TÜİK) Population Statistics Portal, data retrieved {d['fetched']}."))
+
+
+# ------------------------------------------------------------------ canlı tazeleme (masaüstü)
+LIVE_URL = "https://nip.tuik.gov.tr/maps/assets/veri/D3-{0}.json"
+RETRY_WAIT = 0.5
+LIVE_STATE = {"busy": False, "done": 0, "failed": 0, "changed": 0, "t": 0.0}
+
+
+def parse_portal(raw):
+    """Portal dosyası -> (yıllar, 81 il × yıl değerleri). Biçim beklenenden farklıysa ValueError."""
+    j = json.loads(raw)
+    years = [int(y) for y in j["sureler"]]
+    rows = {int(v["duzeyKodu"]): v["veri"] for v in j["veriler"]}
+    if sorted(rows) != list(range(1, 82)):
+        raise ValueError("81 il yok")
+    vals = []
+    for code in range(1, 82):
+        r = rows[code]
+        if len(r) != len(years):
+            raise ValueError("yıl sayısı tutmuyor")
+        vals.append([None if x is None else (int(x) if float(x).is_integer() and not isinstance(x, float) else float(x)) for x in r])
+    return years, vals
+
+
+def refresh_live(fetch=None):
+    """TÜİK portalından göstergeleri arka planda yeniden indirir; geçerli gelenler bellekteki veriyi günceller.
+    Tarayıcıda çalışmaz (portal CORS izni vermez): orada oyunla gelen tarihli dosya kullanılır."""
+    if LIVE_STATE["busy"] or (sys.platform == "emscripten" and fetch is None) or time.time() - LIVE_STATE["t"] < 6 * 3600:
+        return False
+    LIVE_STATE["busy"] = True
+    d = data()
+
+    def get(url):
+        import urllib.request
+        req = urllib.request.Request(url, headers={"User-Agent": "aetherx-game"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read().decode("utf-8")
+    fetch = fetch or get
+
+    def one(key):
+        for _try in range(2):                          # portal ara sıra bağlantıyı koparıyor: bir kez daha dene
+            try:
+                return key, parse_portal(fetch(LIVE_URL.format(key)))
+            except Exception:
+                if not _try:
+                    time.sleep(RETRY_WAIT)
+        return key, None
+
+    def work():
+        ok = bad = changed = 0
+        try:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=4) as ex:      # 4 eşzamanlı istek: portalı yormadan ~4 kat hızlı
+                results = list(ex.map(one, list(d["indicators"])))
+            for key, res in results:                   # sonuçlar tek iş parçacığında, hep birlikte uygulanır
+                if res is None:
+                    bad += 1
+                    continue
+                years, vals = res
+                ind = d["indicators"][key]
+                if years != ind["years"] or vals != ind["values"]:
+                    changed += 1
+                ind["years"], ind["values"] = years, vals
+                ok += 1
+            if ok:                                     # bazı göstergeler inmediyse kaçının canlı olduğu yazılır
+                d["_live"] = time.strftime("%Y-%m-%d %H:%M") + (f" · {ok}/{ok + bad}" if bad else "")
+        finally:
+            LIVE_STATE.update(busy=False, done=ok, failed=bad, changed=changed, t=time.time())
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 # il adından sonra izin verilen ekler (aksansız): İstanbul'da, Ankara'nın, İzmir'e, Bursalı …
