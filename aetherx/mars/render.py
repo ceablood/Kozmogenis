@@ -169,6 +169,14 @@ class Renderer:
                 draw_glow(v, (int(sx[0]), int(sy[0])), int(h * 0.09), (255, 236, 200), 0.5)
                 pygame.draw.circle(v, (255, 248, 230), (int(sx[0]), int(sy[0])), max(2, int(h * 0.012)))
         fog_col = tuple(int(c) for c in (np.array((200, 150, 110)) * (0.35 + 0.65 * day)))
+        # ufuk altı zemin dolgusu: kameranın hemen altındaki (yakın düzlemde kırpılan) arazinin yerini tutar
+        dh = np.array((f[0], 0.0, f[2]), F32)
+        if float(np.linalg.norm(dh)) > 1e-3:
+            dh /= np.linalg.norm(dh)
+            hy = cy - fpx * float(dh @ u) / max(1e-3, float(dh @ f))
+            if hy < h:
+                g = np.array(Wd.SAND, F32) * (0.3 + 0.55 * day) * 0.85 + np.array(fog_col, F32) * 0.15
+                pygame.draw.rect(v, tuple(int(c) for c in g), (0, max(0, int(hy) + 1), w, h))
         # --- parça seçimi
         tan_h = (w / 2) / fpx
         terr, rocks_s, objs = [], [], []

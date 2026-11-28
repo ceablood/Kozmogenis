@@ -57,6 +57,12 @@ CRATERS = [(58.0, 42.0, 18.0, 4.5), (-70.0, -10.0, 9.0, 2.2), (30.0, -70.0, 7.0,
            (80.0, 75.0, 5.0, 1.0), (-82.0, -78.0, 8.0, 1.8)]
 
 
+def on_road(x, z):
+    """Sıkıştırılmış yollar: hangar önünden doğu-batı, yaşam alanları ile kontrol merkezi arasından rampaya kuzey-güney."""
+    return ((abs(x + 10.0) < 2.6 and -46.0 < z < 13.0) or (abs(z - 9.5) < 2.4 and -12.0 < x < 19.0)
+            or (abs(z + 45.0) < 2.6 and -12.0 < x < 2.0))
+
+
 def _rect(s):
     (cx, cz), (w, d) = s[2], s[3]
     return cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2
@@ -112,7 +118,7 @@ class World:
             x, z = r.uniform(-HALF + 3, HALF - 3), r.uniform(-HALF + 3, HALF - 3)
             if abs(x) < 40 and -30 < z < 28 or (abs(x) < 12 and -60 < z < -36):
                 continue                                  # koloni ve rampa temiz
-            if abs(x) < 3.5 and -40 < z < 30:
+            if on_road(x, z) or on_road(x + 1.5, z) or on_road(x - 1.5, z) or on_road(x, z + 1.5) or on_road(x, z - 1.5):
                 continue                                  # yol
             s = r.uniform(0.25, 0.9) if r.random() < 0.85 else r.uniform(1.0, 2.4)
             self.rocks.append((x, z, s, r.uniform(0, math.tau), r.random()))
@@ -193,7 +199,7 @@ class World:
                 if hy < -1.0:                                # krater tabanı ve çukurlar koyu
                     k = min(1.0, (-1.0 - hy) / 3.0)
                     col = [col[c] * (1 - k) + DARK[c] * k for c in range(3)]
-                if abs(cx) < 3.0 and -40 < cz < 30:          # sıkıştırılmış yol
+                if on_road(cx, cz):                          # sıkıştırılmış yol
                     col = [c * 0.82 for c in col]
                 faces.append((p, tuple(int(c) for c in col), _v(cx, hy - 5, cz), False, 0.0))
         return pack_faces(faces)

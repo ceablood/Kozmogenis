@@ -76,7 +76,11 @@ class ExploreScene(Scene):
         self.big_map = False
         self.prompt = None
         self.rocket_loc = None
-        self.modules = {}            # sonraki aşamalarda: npcs, rover, missions
+        self.modules = {}            # npcs, rover (görev yöneticisi core/modules'ta)
+        self.mode = "foot"           # foot | rover | rocket
+        self.rover = None
+        self.ascent = None
+        self._cam_hold = 0.0
 
     # ------------------------------------------------------------ yaşam döngüsü
     def enter(self, **kw):
@@ -102,6 +106,12 @@ class ExploreScene(Scene):
             self.modules["npcs"] = Colonists(self.world, self.player, self.hour)
         except Exception as ex:
             log.error("mars.npcs", f"başlatılamadı: {ex}", ex)
+        from ..mars.rover import Rover
+        from ..mars.ascent import Ascent
+        rd = self.st.get("rover")
+        self.rover = Rover.from_dict(self.world, rd) if rd else Rover(self.world, 3.0, 9.5, -math.pi / 2)
+        self.modules["rover"] = self.rover
+        self.ascent = Ascent()
         old = M.get("missions")
         if old is not None:
             old.close()
@@ -112,11 +122,17 @@ class ExploreScene(Scene):
 
     def exit(self):
         if self.player is not None and self.game.s:
+            if self.mode == "rover":
+                self.exit_rover()
             self.st["player"] = self.player.to_dict()
+            if self.rover is not None:
+                self.st["rover"] = self.rover.to_dict()
 
     def rebuild(self):
         self.widgets = []
-        if self.panel:
+        if self.mode == "rocket" and self.ascent is not None:
+            self._rocket_buttons()
+        elif self.panel:
             self._panel_buttons()
 
     # ------------------------------------------------------------ zaman
@@ -143,6 +159,31 @@ class ExploreScene(Scene):
                 self.close_panel()
                 return True
             return False
+        if self.mode == "rocket" and e.type == pygame.KEYDOWN:
+            a = self.ascent
+            if e.key == pygame.K_o:
+                self._toggle_auto()
+            elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                self._warp({pygame.K_1: 1, pygame.K_2: 4, pygame.K_3: 10}[e.key])
+            elif e.key == pygame.K_ESCAPE:
+                self.close_rocket()
+            elif e.key == pygame.K_SPACE and a.state == "pre":
+                self.rocket_start()
+            return True
+        if self.mode == "rover" and e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_e:
+                self.exit_rover()
+                return True
+            if e.key == pygame.K_c:
+                self.rover.cam_mode = "cockpit" if self.rover.cam_mode == "chase" else "chase"
+                return True
+            if e.key == pygame.K_ESCAPE:
+                self.exit_rover()
+                return True
+            if e.key == pygame.K_m:
+                self.big_map = not self.big_map
+                return True
+            return e.key in (pygame.K_SPACE,)
         if e.type == pygame.KEYDOWN:
             if e.key == pygame.K_ESCAPE:
                 self.app.go("colony" if self.game.s["colonies"].get("mars") else "base")
@@ -183,10 +224,16 @@ class ExploreScene(Scene):
             if self.drag:
                 self.r.cam.orbit(e.pos[0] - self.drag[0], e.pos[1] - self.drag[1])
                 self.drag = e.pos
+                self._cam_hold = 2.0                     # araçta: elle çevrilen kamera 2 sn sonra arkaya döner
                 return True
         return False
 
     def _touch_buttons(self):
+        if self.mode == "rover":
+            return [("İN", (W - 110, H - 150), self.exit_rover),
+                    ("KAMERA", (W - 230, H - 90), lambda: setattr(self.rover, "cam_mode",
+                                                                   "cockpit" if self.rover.cam_mode == "chase" else "chase")),
+                    ("FREN", (W - 110, H - 270), self._toggle_run)]
         return [("E", (W - 110, H - 150), self.interact), ("ZIPLA", (W - 230, H - 90), self.player.jump),
                 ("KOŞ", (W - 110, H - 270), self._toggle_run)]
 
@@ -205,6 +252,10 @@ class ExploreScene(Scene):
         """Oyuncunun yakınındaki en yakın etkileşim: NPC, yapı kapısı ya da keşif bölgesi."""
         px, pz = self.player.x, self.player.z
         cands = []
+        if self.rover is not None and self.mode == "foot":
+            d = math.hypot(self.rover.x - px, self.rover.z - pz)
+            if d < 3.6:
+                cands.append((d - 0.5, ("rover", self.rover)))
         col = self.modules.get("npcs")
         if col is not None:
             a = col.nearest(px, pz)
@@ -226,6 +277,8 @@ class ExploreScene(Scene):
         if not n:
             return False
         kind, obj = n
+        if kind == "rover":
+            return self.enter_rover()
         if kind == "npc":
             self.modules["npcs"].start_talk(obj)
             self.panel = {"kind": "npc", "obj": obj, "reply": None}
@@ -240,6 +293,94 @@ class ExploreScene(Scene):
         self.app.audio.play("click", 0.6)
         self.rebuild()
         return True
+
+    # ------------------------------------------------------------ rover
+    def enter_rover(self):
+        if self.rover is None or self.mode != "foot":
+            return False
+        self.mode = "rover"
+        self.rover.occupied = True
+        self.player.hidden = True
+        self.r.cam.g_dist = 12.0
+        self.r.cam.g_pitch = 16.0
+        events.emit("rover.entered")
+        self.app.audio.play("success", 0.4)
+        return True
+
+    def exit_rover(self):
+        rv = self.rover
+        if abs(rv.v) > 0.5:
+            self.app.toast("Önce dur (hız 0,5 m/s altına inmeli)", "orange", "warning")
+            return False
+        ca, sa = math.cos(rv.heading), math.sin(rv.heading)
+        for side in (-2.2, 2.2, -3.0, 3.0):                     # aracın yanında boş yer
+            x, z = rv.x + side * ca, rv.z - side * sa
+            if not self.player.blocked(x, z):
+                self.player.x, self.player.z = x, z
+                break
+        self.player.y = self.world.h(self.player.x, self.player.z)
+        self.player.hidden = False
+        rv.occupied = False
+        rv.v = 0.0
+        rv.cam_mode = "chase"
+        self.mode = "foot"
+        self.r.cam.g_dist = 9.0
+        self.r.cam.g_pitch = 22.0
+        events.emit("rover.exited")
+        return True
+
+    # ------------------------------------------------------------ roket
+    def open_rocket(self):
+        self.close_panel()
+        self.mode = "rocket"
+        if self.ascent.state in ("orbit", "fail"):
+            self.ascent.reset()
+        self.ascent.warp = 4
+        self.rebuild()
+
+    def close_rocket(self):
+        if self.ascent.state in ("count", "flight"):
+            return
+        if self.ascent.state in ("orbit", "fail"):
+            self.ascent.reset()                                # yeni roket rampaya getirilir
+        self.mode = "foot"
+        self.r.cam.g_dist, self.r.cam.g_pitch = 9.0, 22.0
+        self.rebuild()
+
+    def load_fuel(self):
+        if self.ascent.load_fuel(self.game):
+            self.app.toast("Rokete 40 birim yakıt yüklendi", "orange", "fuel")
+        else:
+            self.app.toast("Ajans yakıt deposunda yeterli yakıt yok (40 gerekli)", "red", "warning")
+        self.rebuild()
+
+    def rocket_start(self):
+        if self.ascent.start():
+            self.app.audio.play("whoosh", 0.6)
+        self.rebuild()
+
+    def _rocket_buttons(self):
+        a = self.ascent
+        x, y = W - 520, H - 44 - 50
+        btns = []
+        if a.state == "pre":
+            btns = [("YAKIT YÜKLE", self.load_fuel, not a.fuel_loaded), ("FIRLAT", self.rocket_start, a.fuel_loaded)]
+        elif a.state in ("count", "flight"):
+            btns = [("OTOPİLOT", self._toggle_auto, True), ("×1", lambda: self._warp(1), True), ("×4", lambda: self._warp(4), True),
+                    ("×10", lambda: self._warp(10), True)]
+        btns.append(("ÇIKIŞ" if a.state not in ("orbit", "fail") else "TAMAM", self.close_rocket, a.state not in ("count", "flight")))
+        bw = (496 - 6 * (len(btns) - 1)) // len(btns)
+        for i, (lab, fn, ok) in enumerate(btns):
+            b = self.add(Button((x + i * (bw + 6), y, bw, 44), lab, fn, accent=C["red"], size=13))
+            b.set_enabled(bool(ok), "Şu an yapılamaz")
+
+    def _toggle_auto(self):
+        self.ascent.auto = not self.ascent.auto
+        self.rebuild()
+
+    def _warp(self, k):
+        self.ascent.warp = k
+        self.rebuild()
 
     def close_panel(self):
         if self.panel and self.panel["kind"] == "npc" and self.modules.get("npcs"):
@@ -260,7 +401,7 @@ class ExploreScene(Scene):
         elif o["key"] == "lab":
             acts.append(("NUMUNELERİ ANALİZ ET", self.analyze, sum(self.st["samples"].values()) > 0))
         elif o["key"] == "pad":
-            acts.append(("FIRLATMA HANGARINA GİT", lambda: self.app.go("hangar"), True))
+            acts.append(("ROKET KONTROL PANELİ", self.open_rocket, True))
         elif o["key"] == "control":
             acts.append(("GÖREV EKRANI", lambda: self.app.go("quests"), True))
         for i, (lab, fn, ok) in enumerate(acts):
@@ -366,10 +507,16 @@ class ExploreScene(Scene):
             run = k[pygame.K_LSHIFT] or k[pygame.K_RSHIFT] or getattr(self, "touch_run", False)
             if self.stick:
                 fwd, right = -self.stick_v[1], self.stick_v[0]
-        self.player.move(fwd, right, run, self.r.cam.forward_xz(), dt)
-        self.r.cam.follow(self.player.x, self.player.y, self.player.z, dt)
-        # kıyafet oksijeni: yaşam alanı kapısı yakınında dolmaz, yalnız elle doldurulur (oyun simülasyonu)
-        self.st["o2"] = max(0.0, self.st["o2"] - O2_DRAIN * dt)
+        if self.mode == "rover":
+            self._update_rover(fwd, right, dt)
+        elif self.mode == "rocket":
+            self._update_rocket(dt)
+        else:
+            self.player.move(fwd, right, run, self.r.cam.forward_xz(), dt)
+            self.r.cam.follow(self.player.x, self.player.y, self.player.z, dt)
+        # kıyafet oksijeni: dışarıda azalır; rover ve kalkış kabini basınçlıdır (oyun simülasyonu)
+        if self.mode == "foot":
+            self.st["o2"] = max(0.0, self.st["o2"] - O2_DRAIN * dt)
         if self.st["o2"] <= 0:
             hab = self.world.structure("hab_a")
             dx, dz = self.world.door(hab)
@@ -381,8 +528,9 @@ class ExploreScene(Scene):
             self._o2_warn = self.t
             self.app.toast("Oksijen düşük: bir yaşam alanına dön", "orange", "warning")
         n = self.nearest()
-        if n and not self.panel:
-            nm = (tr("Konuş: {0}").format(n[1].p.name)) if n[0] == "npc" else tr(n[1]["name"])
+        if n and not self.panel and self.mode == "foot":
+            nm = (tr("Konuş: {0}").format(n[1].p.name)) if n[0] == "npc" else (tr("Rover'a bin") if n[0] == "rover"
+                                                                               else tr(n[1]["name"]))
             self.prompt = tr("[E] {0}").format(nm) if not self.touch else nm
         else:
             self.prompt = None
@@ -393,6 +541,49 @@ class ExploreScene(Scene):
                     up(dt)
                 except Exception as ex:
                     log.error("explore." + name, str(ex), ex)
+
+    def _update_rover(self, fwd, right, dt):
+        rv = self.rover
+        k = pygame.key.get_pressed()
+        hb = k[pygame.K_SPACE] or getattr(self, "touch_run", False)
+        rv.drive(fwd, right, hb, dt)
+        self.player.x, self.player.z, self.player.y = rv.x, rv.z, rv.y
+        cam = self.r.cam
+        self._cam_hold = max(0.0, self._cam_hold - dt)
+        if rv.cam_mode == "cockpit":
+            fx, fz = math.sin(rv.heading), math.cos(rv.heading)
+            cam.g_yaw = rv.heading + math.pi
+            cam.g_dist, cam.g_pitch = 0.6, 6.0
+            cam.follow(rv.x + fx * 2.3, rv.y + 1.35, rv.z + fz * 2.3, dt, k=30)
+            cam.yaw = cam.g_yaw
+        else:
+            if self._cam_hold <= 0:
+                cam.g_yaw = rv.heading + math.pi
+            if cam.g_dist < 6:
+                cam.g_dist, cam.g_pitch = 12.0, 16.0
+            cam.follow(rv.x, rv.y, rv.z, dt)
+
+    def _update_rocket(self, dt):
+        a = self.ascent
+        prev = a.state
+        if not a.auto and a.state == "flight":
+            k = pygame.key.get_pressed()
+            a.throttle = max(0.0, min(1.0, a.throttle + ((k[pygame.K_w] or k[pygame.K_UP]) - (k[pygame.K_s] or k[pygame.K_DOWN])) * dt * 0.6))
+            a.pitch = max(0.0, min(90.0, a.pitch + ((k[pygame.K_d] or k[pygame.K_RIGHT]) - (k[pygame.K_a] or k[pygame.K_LEFT])) * dt * 15))
+        a.step(dt)
+        x, y, z = self._pad_xyz if hasattr(self, "_pad_xyz") else (0.0, 0.0, -48.0)
+        vis = min(a.h, 600.0)
+        cam = self.r.cam
+        cam.g_dist = 46.0 + vis * 0.15
+        cam.g_pitch = 12.0 + min(40.0, vis * 0.08)
+        cam.follow(x, y + 6 + vis, z, dt, k=4 if a.warp == 1 and a.h < 300 else 40)
+        if a.state != prev:
+            if a.state == "orbit":
+                self.app.toast("Yörüngeye ulaşıldı!", "green", "trophy")
+                self.game.log("Mars'tan alçak yörüngeye fırlatma başarılı", "good")
+            elif a.state == "fail":
+                self.app.toast(tr("Fırlatma başarısız: {0}").format(tr(a.msg)), "red", "warning")
+            self.rebuild()
 
     # ------------------------------------------------------------ çizim
     def dynamic_packs(self):
@@ -406,8 +597,17 @@ class ExploreScene(Scene):
             from ..colony3d import pack_faces
             self.rocket_loc = pack_faces(Wd.rocket_mesh(0.0, 0.0, 0.0).faces)
             self._pad_xyz = (pad["x"] - 2.0, self.world.h(pad["x"], pad["z"]) + 0.5, pad["z"])
-        packs.append(transform_pack(self.rocket_loc, *self._pad_xyz, 0.0))
-        for mod in self.modules.values():
+        a = self.ascent
+        if a is not None and a.state in ("pre", "count") or (a is not None and a.state == "flight" and a.h < 60000):
+            x, y, z = self._pad_xyz                       # 600 m'den sonra görüntü sabitlenir; uçuş panelden izlenir
+            packs.append(transform_pack(self.rocket_loc, x, y + (min(a.h, 600.0) if a.state == "flight" else 0.0), z, 0.0))
+        elif a is None:
+            packs.append(transform_pack(self.rocket_loc, *self._pad_xyz, 0.0))
+        if self.rover is not None:
+            packs.append(self.rover.pack())
+        for name, mod in self.modules.items():
+            if name == "rover":
+                continue
             fn = getattr(mod, "packs", None)
             if fn:
                 packs.extend(fn())
@@ -436,14 +636,21 @@ class ExploreScene(Scene):
         self.draw_missions(surf)
         self.draw_npc_labels(surf)
         self.draw_minimap(surf)
+        from ..mars import hud as MH
+        if self.mode == "rover":
+            MH.rover_dashboard(surf, self.rover)
+        elif self.mode == "rocket":
+            self.draw_flame(surf)
+            MH.rocket_panel(surf, self.ascent, self.game.s.get("fuel", 0))
         if self.prompt:
             draw_text(surf, self.prompt, (W // 2, H - 150), 22, C["text"], bold=True, anchor="center", glow=C["cyan"], raw=True)
         if self.panel:
             self.draw_panel(surf)
         if self.touch and not self.panel:
             self.draw_touch(surf)
-        draw_text(surf, "WASD yürü · SHIFT koş · SPACE zıpla · E etkileşim · sürükle: kamera · M harita · ESC çık",
-                  (W // 2, H - 22), 13, C["text_mute"], anchor="center")
+        if self.mode == "foot":
+            draw_text(surf, "WASD yürü · SHIFT koş · SPACE zıpla · E etkileşim · sürükle: kamera · M harita · ESC çık",
+                      (W // 2, H - 22), 13, C["text_mute"], anchor="center")
         if self.big_map:
             self.draw_bigmap(surf)
 
@@ -491,6 +698,21 @@ class ExploreScene(Scene):
             al = int(255 * max(0.0, min(1.0, (14 - d) / 6)))
             draw_text(surf, a.p.name.split()[0], (int(sx), int(sy)), 13, a.p.col, bold=True, anchor="midbottom", raw=True, alpha=al)
 
+    def draw_flame(self, surf):
+        a = self.ascent
+        if a.state != "flight" or a.h > 60000 or a.throttle <= 0 or not hasattr(self.r, "last"):
+            return
+        import numpy as np
+        eye, f, r, u, fpx, cx, cy = self.r.last
+        x, y, z = self._pad_xyz
+        P = np.array((x, y + min(a.h, 600.0) - 0.6, z), np.float32) - eye
+        zz = float(P @ f)
+        if zz > 0.5:
+            sx, sy = cx + fpx * float(P @ r) / zz, cy - fpx * float(P @ u) / zz
+            rr = int(fpx * (1.6 + a.throttle * 1.4) / zz) + 4
+            draw_glow(surf, (int(sx), int(sy + rr * 0.6)), rr * 2, (255, 170, 80), 0.9)
+            draw_glow(surf, (int(sx), int(sy + rr * 0.4)), rr, (255, 240, 200), 1.0)
+
     def _visible(self, eye, x, z):
         """Kameradan noktaya yatay görüş hattında yapı var mı (ızgara örneklemesi)."""
         ex, ez = float(eye[0]), float(eye[2])
@@ -519,6 +741,8 @@ class ExploreScene(Scene):
         for zn in self.world.zones:
             cx, cy = r.centerx + (zn["x"] - px) * sc, r.centery + (zn["z"] - pz) * sc
             pygame.draw.circle(surf, C["gold"], (int(cx), int(cy)), max(3, int(zn["r"] * sc)), 1)
+        if self.rover is not None:
+            pygame.draw.circle(surf, C["orange"], (int(r.centerx + (self.rover.x - px) * sc), int(r.centery + (self.rover.z - pz) * sc)), 4)
         for mod in self.modules.values():
             fn = getattr(mod, "map_points", None)
             if fn:
@@ -623,7 +847,8 @@ class ExploreScene(Scene):
         elif k == "pad":
             from ..nova_ai import physics as P
             out.append(("real", [tr("Mars'tan kaçış hızı ~5,03 km/s (Dünya: 11,19 km/s). Düşük yerçekimi kalkışı kolaylaştırır.")]))
-            out.append(("sim", [tr("Fırlatmalar oyunun HANGAR > FIRLATMA akışıyla yapılır.")]))
+            out.append(("sim", [tr("Kalkış benzetimi gerçek Mars sabitleriyle (yerçekimi, atmosfer yoğunluğu, roket denklemi) "
+                                   "hesaplanır; roketin kendisi oyun tasarımıdır. Yakıt ajans deposundan yüklenir (40 birim).")]))
         elif k == "hangar":
             out.append(("sim", [tr("Araç garajı ve şarj istasyonu.")]))
         elif k == "depot":

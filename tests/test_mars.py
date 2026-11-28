@@ -194,3 +194,64 @@ class NpcAndMissionTest(unittest.TestCase):
         events.emit("mars.analyzed", count=1, rp=15)
         self.assertIn("m_crater", mm.st["done"])
         self.assertEqual(self.app.game.money, money + 1500)
+
+
+class VehicleTest(unittest.TestCase):
+    def test_rover_physics(self):
+        from aetherx.mars.rover import Rover
+        rv = Rover(W0, -10.0, 0.0, math.pi)                 # kuzey-güney yolunda, rampaya doğru
+        for _ in range(60 * 5):
+            rv.drive(1.0, 0.0, False, 1 / 60)
+        self.assertAlmostEqual(rv.v, 8.0, places=1)          # en yüksek hız
+        self.assertLess(rv.battery, 100.0)
+        t = 0.0
+        while rv.v > 0 and t < 10:
+            rv.drive(-1.0, 0.0, False, 1 / 60)
+            t += 1 / 60
+        self.assertLess(t, 3.5)                             # fren
+        for _ in range(60):
+            rv.drive(-1.0, 0.0, False, 1 / 60)
+        self.assertLess(rv.v, 0)                             # durunca geri vites
+        h0 = rv.heading
+        for _ in range(120):
+            rv.drive(0.5, 1.0, False, 1 / 60)
+        self.assertNotAlmostEqual(rv.heading, h0, places=1)  # direksiyon
+
+    def test_rover_collision_and_charge(self):
+        from aetherx.mars.rover import Rover
+        rv = Rover(W0, 3.0, 9.5, -math.pi / 2)
+        for _ in range(60 * 8):                              # batıya: Yaşam Alanı B'ye çarpar
+            rv.drive(1.0, 0.0, False, 1 / 60)
+        self.assertFalse(rv.hits(rv.x, rv.z, rv.heading))
+        self.assertLess(rv.x, -8)
+        rv.x, rv.z, rv.v, rv.battery = 3.0, 9.5, 0.0, 40.0
+        rv.update(1.0)
+        self.assertTrue(rv.charging)
+        self.assertGreater(rv.battery, 40.0)
+
+    def test_ascent_reaches_low_mars_orbit(self):
+        from aetherx.mars.ascent import Ascent, TARGET_PERI
+        a = Ascent()
+        self.assertFalse(a.start())                           # yakıtsız fırlatılamaz
+        a.fuel_loaded = True
+        self.assertTrue(a.start())
+        for _ in range(int(1500 / 0.05)):
+            a.step(0.05)
+            if a.state in ("orbit", "fail"):
+                break
+        apo, peri = a.orbit()
+        self.assertEqual(a.state, "orbit")
+        self.assertGreaterEqual(peri, TARGET_PERI)
+        self.assertGreater(math.hypot(a.vx, a.vh), 3300)      # alçak Mars yörünge hızı ~3,4–3,5 km/s
+
+    def test_ascent_manual_no_thrust_fails_or_stays(self):
+        from aetherx.mars.ascent import Ascent
+        a = Ascent()
+        a.fuel_loaded, a.auto = True, False
+        a.start()
+        a.throttle, a.pitch = 1.0, 80.0                        # neredeyse yatay kalkış: yere düşer
+        for _ in range(int(120 / 0.05)):
+            a.step(0.05)
+            if a.state != "flight" and a.state != "count":
+                break
+        self.assertEqual(a.state, "fail")
