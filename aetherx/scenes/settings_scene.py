@@ -61,7 +61,7 @@ class SettingsScene(Scene):
 
     # ------------------------------------------------------------------ yardımcı
     def row(self, label, desc=None):
-        y = PY + 70 + len(self.rows) * ROW
+        y = PY + 70 + len(self.rows) * self.row_h
         self.rows.append((y, label, desc))
         return y
 
@@ -87,6 +87,7 @@ class SettingsScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.rows = []
+        self.row_h = 56 if self.cat == "audio" else ROW     # SES sayfası 10 satır: panele sığsın diye sık
         for i, (k, lab, ic) in enumerate(CATS):
             b = self.add(Button((40, PY + i * 58, 270, 50), lab, (lambda k=k: self.set_cat(k)), accent=C["violet"], icon=ic, size=15,
                                 style="tab"))
@@ -197,14 +198,16 @@ class SettingsScene(Scene):
                                     ("sfx", "Efektler", "Fırlatma, patlama, iniş, keşif sesleri.", C["orange"]),
                                     ("amb", "Ortam", "Rüzgâr, okyanus, üs ve kabin uğultusu, canlı sesleri.", C["green"]),
                                     ("ui", "Arayüz", "Düğme tıklamaları ve bildirimler.", C["gold"]),
-                                    ("voice", "NOVA sesi", "NOVA konuşurken çıkan robot sesi.", C["pink"])):
+                                    ("voice", "NOVA sesi", "NOVA'nın seslendirme düzeyi.", C["pink"])):
             self.slider(lab, desc, a[key], (lambda v, k=key: self.set_audio(k, round(v, 2))), color=col)
+        from .. import voice as _voice
+        self.toggle("Seslendirme", tr(_voice.get().status()), a.get("tts", True), lambda v: self.set_audio("tts", v, True))
         self.toggle("Arka planda sustur", "Pencere odağını kaybedince ses duraklar.", a["mute_unfocused"],
                     lambda v: self.set_audio("mute_unfocused", v, True))
         y = self.row("Ses testi", "Ayarları dinleyerek dene.")
         for i, (lab, fn) in enumerate((("EFEKT", lambda: self.app.audio.play("success")),
                                        ("ARAYÜZ", lambda: self.app._ui_sound("click")),
-                                       ("NOVA", lambda: self.app.audio.speak("Merhaba, ses ayarlarin hazir.")),
+                                       ("NOVA", lambda: self.app.audio.speak(tr("Merhaba, ben NOVA. Seslendirme ayarların hazır."))),
                                        ("ORTAM", lambda: self.app.audio.play("whoosh")))):
             self.add(Button((CX + i * 112, y + 6, 104, 38), lab, fn, accent=C["cyan"], size=13))
 
@@ -276,7 +279,7 @@ class SettingsScene(Scene):
 
     # --- DİL
     def build_lang(self):
-        self.row("Dil", "Oyun her açılışta İngilizce başlar; burada bu oturum için dili değiştirebilirsin.")
+        self.row("Dil", "Oyunun ana dili Türkçe: her açılış Türkçe başlar; burada bu oturum için dili değiştirebilirsin.")
         for i, (code, label) in enumerate(i18n.LANGS):
             b = self.add(Button((PX + 30 + (i % 3) * 300, PY + 150 + (i // 3) * 70, 280, 56), label, (lambda c=code: self.set_lang(c)),
                                 accent=C["cyan"], size=17, style="tab"))
@@ -361,7 +364,7 @@ class SettingsScene(Scene):
         lab = dict((k, l) for k, l, _ in CATS)[self.cat]
         draw_text(surf, lab, (r.x + 28, r.y + 22), 20, C["text"], bold=True, glow=scale_color(C["violet"], 0.4))
         for y, label, desc in self.rows:
-            pygame.draw.line(surf, (40, 46, 74), (r.x + 24, y + ROW - 4), (r.right - 24, y + ROW - 4), 1)
+            pygame.draw.line(surf, (40, 46, 74), (r.x + 24, y + self.row_h - 4), (r.right - 24, y + self.row_h - 4), 1)
             draw_text(surf, label, (r.x + 30, y + 6), 16, C["text"], bold=True)
             if desc:
                 draw_paragraph(surf, desc, (r.x + 30, y + 28), CX - r.x - 60, 12, C["text_dim"], max_lines=2)

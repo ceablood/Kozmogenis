@@ -703,6 +703,7 @@ class Audio:
         self.amb_vol = 0.8           # ortam sesleri
         self.ui_vol = 0.8            # arayüz tıklamaları
         self.voice_vol = 0.8         # NOVA konuşma sesi
+        self.tts = True              # gerçek seslendirme (voice.py); kapalıyken robot bipleri
         self.sounds = {}
         self.tracks = {}
         self.music_raw = {}           # yükleme sırasında üretilen müzik (numpy); Sound'a çalarken çevrilir
@@ -724,10 +725,11 @@ class Audio:
                 pygame.mixer.pre_init(SR, -16, 2, BUFFER)
                 pygame.mixer.init(SR, -16, 2, BUFFER)
             pygame.mixer.set_num_channels(32)
-            pygame.mixer.set_reserved(10)      # 0-3 eski motor (müzik, döngü, ortam), 4-9 CAE ortam katmanları
+            pygame.mixer.set_reserved(11)      # 0-3 eski motor (müzik, döngü, ortam), 4-9 CAE ortam katmanları, 10 seslendirme
             self.music_ch = [pygame.mixer.Channel(0), pygame.mixer.Channel(1)]
             self.loop_ch = pygame.mixer.Channel(2)
             self.amb_ch = pygame.mixer.Channel(3)
+            self.voice_ch = pygame.mixer.Channel(10)
             self.ok = True
         except Exception:
             self.ok = False
@@ -877,8 +879,18 @@ class Audio:
 
     # --- NOVA konuşması ----------------------------------------------------
     def speak(self, text):
-        """Metindeki hece sayısına göre yumuşak robot blipleri sıralar."""
-        if not (self.ok and self.enabled and self.nova_blips):
+        """NOVA konuşur: önce gerçek seslendirme (tarayıcı sesi ya da Piper), olmazsa hece sayısına göre yumuşak robot bipleri."""
+        if not (self.ok and self.enabled):
+            return
+        if self.tts and text:
+            try:
+                from . import voice
+                if voice.get().speak(text, volume=self.voice_vol * self.master):
+                    self.nova_queue = []
+                    return
+            except Exception:
+                pass
+        if not self.nova_blips:
             return
         vowels = "aeıioöuüAEIİOÖUÜ"
         seq = []
@@ -891,6 +903,18 @@ class Audio:
         self.nova_timer = 0.0
 
     def update(self, dt):
+        if self.ok and self.tts:                      # masaüstü: sentezi biten Piper sesini çal
+            try:
+                from . import voice
+                item = voice.VOICE.pop_ready() if voice.VOICE is not None else None
+                if item is not None:
+                    buf, vol = item
+                    snd = pygame.mixer.Sound(file=buf)
+                    self.voice_ch.stop()
+                    self.voice_ch.play(snd)
+                    self.voice_ch.set_volume(max(0.0, min(1.0, vol)))
+            except Exception:
+                pass
         if not self.nova_queue:
             return
         self.nova_timer -= dt
@@ -906,4 +930,9 @@ class Audio:
 
     @property
     def speaking(self):
-        return bool(self.nova_queue)
+        busy = False
+        try:
+            busy = bool(self.voice_ch.get_busy())
+        except Exception:
+            pass
+        return bool(self.nova_queue) or busy

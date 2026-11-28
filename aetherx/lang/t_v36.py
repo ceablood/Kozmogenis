@@ -61,8 +61,8 @@ ROWS = [
     ("Oyun imleci", "Game cursor"), ("Kapalıyken işletim sisteminin standart imleci kullanılır.", "When off, the operating system's standard cursor is used."),
     # ------------------------------------------------------------ dil / kontroller / veri
     ("Dil", "Language"),
-    ("Oyun her açılışta İngilizce başlar; burada bu oturum için dili değiştirebilirsin.",
-     "The game always starts in English; here you can change the language for this session."),
+    ("Oyunun ana dili Türkçe: her açılış Türkçe başlar; burada bu oturum için dili değiştirebilirsin.",
+     "Turkish is the main language: the game always starts in Turkish; here you can change the language for this session."),
     ("Tuşlar sabittir; bu liste başvuru içindir.", "Keys are fixed; this list is for reference."),
     ("Her yer", "Everywhere"), ("Fare", "Mouse"), ("Düğmeler, kartlar, binalar", "Buttons, cards, buildings"), ("Geri dön / duraklat", "Go back / pause"),
     ("Hangar", "Hangar"), ("Fırlat", "Launch"), ("NOVA'ya sor", "Ask NOVA"), ("Yolculuk", "Flight"), ("Fare / W-S", "Mouse / W-S"),

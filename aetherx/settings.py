@@ -33,7 +33,7 @@ DEFAULTS = {
     "game_speed": 1.0,        # game.Game.update: oyun saatinin hızı (ekonomi, günlük olaylar)
     "lb_url": "",             # online.py: çevrimiçi sıralama sunucusu (anahtarsız); boş = yalnız yerel
     # ses
-    "audio": {"enabled": True, "master": 1.0, "music": 0.55, "sfx": 0.8, "amb": 0.8, "ui": 0.8, "voice": 0.8,
+    "audio": {"enabled": True, "master": 1.0, "music": 0.55, "sfx": 0.8, "amb": 0.8, "ui": 0.8, "voice": 0.8, "tts": True,
               "mute_unfocused": True},
 }
 
@@ -129,6 +129,7 @@ def apply_audio(app):
     if au.enabled != bool(a["enabled"]):
         au.set_enabled(bool(a["enabled"]))
     au.set_volumes(music=a["music"], sfx=a["sfx"], master=a["master"], amb=a["amb"], ui=a["ui"], voice=a["voice"])
+    au.tts = bool(a.get("tts", True))                 # seslendirme (voice.py)
     cae = getattr(app, "cae", None)
     if cae is not None:
         v = cae.settings.d["vol"]

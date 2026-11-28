@@ -22,9 +22,9 @@ from .config import SETTINGS_FILE, SAVE_DIR
 
 LANGS = [("tr", "Türkçe"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"),
          ("ru", "Русский")]
-LANG = "en"
-PREFS_VERSION = 2       # 2: varsayılan dil İngilizce, 4 kademeli grafik (low/medium/high/ultra)
-PREFS = {"lang": "en", "quality": "ultra", "lang_chosen": True, "cinematic": True, "prefs_version": PREFS_VERSION}
+LANG = "tr"
+PREFS_VERSION = 3       # 3: ana dil Türkçe (2: İngilizce varsayılan, 4 kademeli grafik low/medium/high/ultra)
+PREFS = {"lang": "tr", "quality": "ultra", "lang_chosen": True, "cinematic": True, "prefs_version": PREFS_VERSION}
 if sys.platform == "emscripten":         # tarayıcıda (WebAssembly) hız için bir kademe düşük başla
     PREFS["quality"] = "medium"
 # Grafik kademeleri. tex: gezegen dokusu yüksekliği (NASA haritaları en çok 1024 = 2048x1024 piksel),
@@ -92,21 +92,22 @@ def load_prefs():
             d = json.load(f)
         if isinstance(d, dict):
             PREFS.update({k: d[k] for k in ("lang", "quality", "lang_chosen", "cinematic", "cae", "settings", "prefs_version") if k in d})
-            if d.get("prefs_version", 1) < 2:          # eski kayıt: bir kez İngilizceye geç, kalite adlarını taşı
-                PREFS["lang"] = "en"
-                PREFS["lang_chosen"] = True
+            if d.get("prefs_version", 1) < 2:          # çok eski kayıt: kalite adlarını taşı
                 PREFS["quality"] = _OLD_QUALITY.get(PREFS.get("quality"), "high")
+            if d.get("prefs_version", 1) < 3:          # 3.13: ana dil Türkçe
+                PREFS["lang"] = "tr"
+                PREFS["lang_chosen"] = True
                 PREFS["prefs_version"] = PREFS_VERSION
     except Exception:
         pass
-    # Oyun her açılışta İngilizce başlar (giriş ekranı, menü, NOVA). Oyuncu oturum içinde dili değiştirebilir;
-    # bir sonraki açılışta yine İngilizce gelir.
-    PREFS["lang"] = "en"
+    # Oyunun ana dili Türkçe: her açılış Türkçe başlar (giriş ekranı, menü, NOVA, seslendirme). Oyuncu oturum içinde
+    # dili değiştirebilir; bir sonraki açılışta yine Türkçe gelir.
+    PREFS["lang"] = "tr"
     PREFS["lang_chosen"] = True
     if PREFS.get("quality") not in QUALITY:
         PREFS["quality"] = _OLD_QUALITY.get(PREFS.get("quality"), "high")
     if PREFS["lang"] not in [c for c, _ in LANGS]:
-        PREFS["lang"] = "en"
+        PREFS["lang"] = "tr"
     set_lang(PREFS["lang"])
     return PREFS
 

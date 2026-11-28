@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """NOVA sohbet motoru testleri: niyet tanıma, bağlam, gerçek fizik değerleri, Türkçe ekler, sıralama sunucusu doğrulaması.
 Çalıştırma: python -m unittest discover -s tests -v"""
+import json
+import time
 import os
 import sys
 import unittest
@@ -295,6 +297,10 @@ class Multilingual(unittest.TestCase):
             for key in HT.HOWTO:
                 self.assertTrue(ai.howto(key))
             LVm.asteroids(False); LVm.exoplanets(False); LVm.earth_events(False)
+            LVm.impact_risk(False); LVm.fireballs(False); LVm.tubitak_news(False, "cagri")
+            TU.data()["_live"] = "2026-11-28 12:00"
+            TU.source_line(False)
+            TU.data().pop("_live", None)
             for q in ("Ankara", "Türkiye", "en kalabalık il", "Türkiye ortanca yaş"):
                 TU.answer(LX.normalize(q + " nüfus" if q != "Türkiye ortanca yaş" else q), False)
             TU.answer(LX.normalize("en genç il ortanca yaş en düşük"), False)
@@ -349,3 +355,149 @@ class TuikExtended(unittest.TestCase):
         txt = TU.answer(LX.normalize("Ankara net göç"), True)[0]
         self.assertIn("Hesaplandı", txt)
         self.assertIn("%43,9", TU.answer(LX.normalize("Hakkari bağımlılık oranı"), True)[0])
+
+
+class VoiceTest(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_lang("en")
+
+    def test_clean_reads_units_and_drops_sources(self):
+        from aetherx import voice as V
+        t = V.clean("Mars'ın yüzey çekimi 3,70 m/s²; ~-65 °C. (NASA, canlı veri, 2026)\n• Kaynak: TÜİK portalı.", "tr")
+        self.assertIn("metre bölü saniye kare", t)
+        self.assertIn("eksi 65 derece", t)
+        self.assertNotIn("NASA, canlı", t)
+        self.assertNotIn("Kaynak", t)
+        self.assertLessEqual(len(V.clean("Uzun cümle. " * 100, "tr")), V.MAX_CHARS)
+
+    def test_web_engine_builds_speech_call(self):
+        import types
+        from aetherx import voice as V
+        calls = []
+
+        class W:
+            def eval(self, js):
+                calls.append(js)
+
+            def __getattr__(self, k):
+                return "Microsoft Emel (tr-TR)"
+        old_web, old_pf = V.WEB, sys.modules.get("platform")
+        sys.modules["platform"] = types.SimpleNamespace(window=W())
+        V.WEB = True
+        try:
+            i18n.set_lang("tr")
+            v = V.Voice()
+            self.assertEqual(v.engine, "web")
+            self.assertTrue(v.speak("Merhaba ORION, 3,70 m/s².", 0.5))
+            js = calls[-1]
+            self.assertIn("SpeechSynthesisUtterance", js)
+            self.assertIn('"tr"', js)
+            self.assertIn("metre bölü saniye kare", js.encode().decode("unicode_escape") if "\\u" in js else js)
+        finally:
+            V.WEB = old_web
+            if old_pf is None:
+                sys.modules.pop("platform", None)
+            else:
+                sys.modules["platform"] = old_pf
+
+    def test_desktop_without_model_falls_back(self):
+        from aetherx import voice as V
+        if V.Voice.model_path():
+            self.skipTest("bu makinede Türkçe ses modeli kurulu")
+        self.assertFalse(V.Voice().speak("Merhaba"))      # gerçek ses yok -> çağıran bip çalar
+
+
+from aetherx.nova_ai import live as LV  # noqa: E402
+
+
+class LiveSourcesTest(unittest.TestCase):
+    """Canlı kaynaklar: ağ kullanılmaz; ayrıştırıcılar gerçek yanıt biçimleriyle, yanıtlar anlık görüntüyle sınanır."""
+    @classmethod
+    def setUpClass(cls):
+        cls._orig = LV.LIVE.refresh
+        LV.LIVE.refresh = lambda kind: None
+
+    @classmethod
+    def tearDownClass(cls):
+        LV.LIVE.refresh = cls._orig
+        i18n.set_lang("en")
+
+    def test_snapshots_answer_honestly(self):
+        for fn, src in ((LV.impact_risk, "NASA"), (LV.fireballs, "NASA"), (LV.tubitak_news, "TÜBİTAK")):
+            txt, conf = fn(True)
+            self.assertIn(f"({src}, oyunla gelen", txt)
+            self.assertGreater(conf, 0.5)
+        self.assertIn("Torino", LV.impact_risk(True)[0])
+
+    def test_parsers(self):
+        rss = ('<?xml version="1.0"?><rss><channel><item><title>4004 Çağrısı Yayınlandı</title><link>https://tubitak.gov.tr/x</link>'
+               '<description>&lt;time datetime="2026-11-13T14:13:47+03:00"&gt;&lt;/time&gt;&lt;div class="field--name-field-ozet x"&gt;'
+               'Bilim &amp;amp; toplum &lt;b&gt;özeti&lt;/b&gt;&lt;/div&gt;</description></item></channel></rss>')
+        it = LV.parse_rss(rss)["items"][0]
+        self.assertEqual((it["date"], it["title"]), ("2026-11-13", "4004 Çağrısı Yayınlandı"))
+        self.assertIn("özeti", it["summary"])
+        sen = LV._parse("sentry", json.dumps({"data": [
+            {"fullname": "(2010 RF12)", "ip": "0.1", "ps_cum": "-2.9", "ts_max": "0", "diameter": "0.007", "range": "2095-2122"},
+            {"fullname": "29075 (1950 DA)", "ip": "3.4e-04", "ps_cum": "-0.98", "ts_max": None, "diameter": "1.3", "range": "2880-2880"}]}))
+        self.assertEqual(sen["items"][0]["des"], "29075 (1950 DA)")
+        self.assertEqual(sen["items"][0]["range"], "2880")
+        self.assertEqual(sen["top_ip"][0]["des"], "2010 RF12")
+        fb = LV._parse("fireball", json.dumps({"fields": ["date", "energy", "impact-e", "lat", "lat-dir", "lon", "lon-dir", "alt", "vel"],
+                                                "data": [["2026-10-04 03:14:45", "5.4", "0.18", "41.8", "S", "173.1", "W", "26.9", None]]}))
+        self.assertEqual((fb["items"][0]["lat"], fb["items"][0]["lon"]), (-41.8, -173.1))
+
+    def test_tuik_live_refresh_updates_memory(self):
+        from aetherx.nova_ai import tuik as TU
+        d = TU.data()
+        key = "NufusToplam"
+        ind = d["indicators"][key]
+        old = [list(r) for r in ind["values"]], list(ind["years"]), TU.LIVE_STATE.copy()
+
+        def fake(url):
+            if key not in url:
+                raise OSError("ağ yok")
+            return json.dumps({"sureler": ind["years"], "veriler": [{"duzeyKodu": i + 1, "veri": r[:-1] + [r[-1] + 1]}
+                                                                     for i, r in enumerate(ind["values"])]})
+        wait = TU.RETRY_WAIT
+        TU.RETRY_WAIT = 0.0
+        try:
+            TU.LIVE_STATE["t"] = 0
+            self.assertTrue(TU.refresh_live(fetch=fake))
+            for _ in range(200):
+                if not TU.LIVE_STATE["busy"]:
+                    break
+                time.sleep(0.05)
+            self.assertEqual(TU.LIVE_STATE["done"], 1)
+            self.assertEqual(ind["values"][5][-1], old[0][5][-1] + 1)       # Ankara son yıl +1
+            self.assertIn("canlı veri", TU.source_line(True))
+            with self.assertRaises(ValueError):
+                TU.parse_portal(json.dumps({"sureler": [2024], "veriler": [{"duzeyKodu": 1, "veri": [1]}]}))
+        finally:
+            TU.RETRY_WAIT = wait
+            ind["values"], ind["years"] = old[0], old[1]
+            TU.LIVE_STATE.clear(); TU.LIVE_STATE.update(old[2])
+            d.pop("_live", None)
+
+    def test_routes_new_questions(self):
+        from aetherx import data as D  # noqa: F401
+        from aetherx.game import Game
+        from aetherx.nova import NovaBrain
+        from aetherx.nova_ai import tuik as TU
+        old = TU.refresh_live
+        TU.refresh_live = lambda *a, **k: False
+        try:
+            g = Game()
+            g.new("ORION", (62, 230, 255))
+            cases = {"tr": (("Dünyaya asteroit çarpacak mı?", "Torino ölçeğinde"), ("son bolid nerede düştü", "bolid"),
+                            ("TÜBİTAK'ta ne var", "TÜBİTAK'ın son")),
+                     "de": (("Einschlagsrisiko eines Asteroiden", "Turiner Skala"), ("gab es einen Feuerball", "Feuerball"),
+                            ("TÜBİTAK Neuigkeiten", "Meldungen von TÜBİTAK")),
+                     "ru": (("был ли болид", "болид"), ("угроза столкновения с астероидом", "Туринской шкале"))}
+            for lg, qs in cases.items():
+                i18n.set_lang(lg)
+                ai = NovaAI(g, NovaBrain(g))
+                for q, want in qs:
+                    r = ai.respond(q)
+                    self.assertIn(want, r["text"] if isinstance(r, dict) else r, (lg, q))
+        finally:
+            TU.refresh_live = old
