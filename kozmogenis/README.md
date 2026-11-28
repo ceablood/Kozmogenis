@@ -8,7 +8,7 @@ Gerçekçi uzay ajansı, roket mühendisliği, koloni ve NPC yaşam simülasyonu
 | **KozmoCore** (`core/`) — tüm oyun mantığı | Standart C++17, bağımlılıksız | **Derleniyor ve test ediliyor**: GCC, Clang, MSVC (CI), RTTI/istisna kapalı mod, AddressSanitizer + UBSan |
 | **Unreal Engine 5 istemcisi** (`unreal/Kozmogenis/`) — 3B sahne + arayüz | UE 5.4 C++ (Slate) | **Henüz derlenmedi** — UE5 kurulu Windows makine gerekiyor (bkz. [docs/UNREAL_KURULUM.md](docs/UNREAL_KURULUM.md)) |
 
-Ana oyun (Python/pygame): https://ceablood.github.io/Nasa-space-apps/
+Ana oyun (Python/pygame): https://ceablood.github.io/Kozmogenis/
 
 ## Çekirdeği derle, test et, oyna
 
