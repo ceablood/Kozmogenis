@@ -36,6 +36,14 @@ def _clip(text, n):
     return (cut[:i + 1] if i > n // 3 else cut[:cut.rfind(" ")]) + " …"
 
 
+def _desc_prev(a):
+    st = a.state
+    a.state = a._prev[0] if getattr(a, "_prev", None) else st
+    d = a.describe()
+    a.state = st
+    return d
+
+
 def mars_state(game):
     m = game.s.setdefault("mars", {})
     m.setdefault("player", {"x": 3.0, "z": 9.0, "heading": math.pi})
@@ -80,9 +88,27 @@ class ExploreScene(Scene):
             self.player = Player(self.world, p["x"], p["z"], p["heading"])
             self.r.cam.g_yaw = self.player.heading + math.pi
             self.r.cam.snap(self.player.x, self.player.y, self.player.z)
+            self._init_modules()
         self.panel = None
         self.rebuild()
         events.emit("mars.entered")
+
+    def _init_modules(self):
+        """NPC'ler ve görev yöneticisi ayrı modüllerdir; biri hata verirse sahne çalışmaya devam eder."""
+        from ..core import modules as M
+        from ..mars.npcs import Colonists
+        from ..mars.missions import MissionManager
+        try:
+            self.modules["npcs"] = Colonists(self.world, self.player, self.hour)
+        except Exception as ex:
+            log.error("mars.npcs", f"başlatılamadı: {ex}", ex)
+        old = M.get("missions")
+        if old is not None:
+            old.close()
+        self.missions = MissionManager(self.game, self.app.toast)
+        M.register("missions", self.missions)
+        if not self.missions.active() and "m_first_walk" in self.missions.available():
+            self.missions.accept("m_first_walk")
 
     def exit(self):
         if self.player is not None and self.game.s:
@@ -176,25 +202,36 @@ class ExploreScene(Scene):
 
     # ------------------------------------------------------------ etkileşim
     def nearest(self):
-        """Oyuncunun yakınındaki etkileşim: yapı kapısı ya da keşif bölgesi."""
+        """Oyuncunun yakınındaki en yakın etkileşim: NPC, yapı kapısı ya da keşif bölgesi."""
         px, pz = self.player.x, self.player.z
-        best, bd = None, 9.0
+        cands = []
+        col = self.modules.get("npcs")
+        if col is not None:
+            a = col.nearest(px, pz)
+            if a is not None:
+                cands.append((math.hypot(a.x - px, a.z - pz), ("npc", a)))
         for s in self.world.structures:
             dx, dz = self.world.door(s)
             d = math.hypot(px - dx, pz - dz)
-            if d < 3.2 and d < bd:
-                best, bd = ("structure", s), d
+            if d < 3.2:
+                cands.append((d, ("structure", s)))
         for zn in self.world.zones:
             d = math.hypot(px - zn["x"], pz - zn["z"])
-            if d < zn["r"] and d < bd + zn["r"]:
-                best, bd = ("zone", zn), d
-        return best
+            if d < zn["r"]:
+                cands.append((3.0 + d * 0.1, ("zone", zn)))      # bölge geniş: içindeki kişi/kapı önceliklidir
+        return min(cands, key=lambda c: c[0])[1] if cands else None
 
     def interact(self):
         n = self.nearest()
         if not n:
             return False
         kind, obj = n
+        if kind == "npc":
+            self.modules["npcs"].start_talk(obj)
+            self.panel = {"kind": "npc", "obj": obj, "reply": None}
+            self.app.audio.play("click", 0.6)
+            self.rebuild()
+            return True
         self.panel = {"kind": kind, "obj": obj}
         if kind == "zone" and obj["key"] not in self.st["visited"]:
             self.st["visited"].append(obj["key"])
@@ -205,6 +242,8 @@ class ExploreScene(Scene):
         return True
 
     def close_panel(self):
+        if self.panel and self.panel["kind"] == "npc" and self.modules.get("npcs"):
+            self.modules["npcs"].end_talk()
         self.panel = None
         self.rebuild()
 
@@ -212,6 +251,8 @@ class ExploreScene(Scene):
         kind, o = self.panel["kind"], self.panel["obj"]
         x, y = W // 2 - 360, H - 118
         acts = []
+        if kind == "npc":
+            return self._npc_buttons(o, x, y)
         if kind == "zone":
             acts.append(("NUMUNE AL", self.take_sample, self._can_sample(o)))
         elif o["key"].startswith("hab"):
@@ -227,6 +268,61 @@ class ExploreScene(Scene):
             b.set_enabled(bool(ok), "Şu an yapılamaz")
         self.add(Button((x + 720 - 150, y, 150, 46), "KAPAT", self.close_panel, accent=C["text_dim"], size=14,
                         hotkey=pygame.K_ESCAPE))
+
+    # ------------------------------------------------------------ NPC diyaloğu
+    def _npc_buttons(self, a, x, y):
+        opts = [("NE YAPIYORSUN?", lambda: self.npc_reply("doing")),
+                ("GÖREV VAR MI?", lambda: self.npc_reply("mission")),
+                ("BİR ŞEY ÖĞRET", lambda: self.npc_reply("fact"))]
+        if a._prev[0] == "work" and a.task and a.task[1] == "energy" and not a.helped:
+            opts.append(("YARDIM EDEYİM", lambda: self.npc_reply("help")))
+        offer = self.panel.get("offer")
+        if offer:
+            opts.append(("GÖREVİ KABUL ET", lambda: self.accept_offer()))
+        bw = 168
+        for i, (lab, fn) in enumerate(opts):
+            self.add(Button((x + i * (bw + 6), y, bw, 46), lab, fn, accent=C["cyan"], size=12))
+        self.add(Button((x + 720 - 120, y - 56, 120, 44), "HOŞÇA KAL", self.close_panel, accent=C["text_dim"], size=12,
+                        hotkey=pygame.K_ESCAPE))
+
+    def npc_reply(self, what):
+        from ..mars import npcs as NP
+        from ..mars.missions import BY_ID
+        a = self.panel["obj"]
+        self.panel["offer"] = None
+        if what == "doing":
+            state = a._prev[0]
+            a.state = state
+            txt = tr("Şu an {0}.").format(tr(a.describe()))
+            a.state = "talk"
+            self.panel["reply"] = ("sim", txt)
+        elif what == "mission":
+            av = self.missions.available(a.role)
+            if av:
+                m = BY_ID[av[0]]
+                self.panel["offer"] = av[0]
+                self.panel["reply"] = ("sim", tr("Senin için bir işim var: «{0}». {1}").format(tr(m[1]), tr(m[3])))
+            else:
+                act = [BY_ID[m][1] for m in self.missions.active()]
+                self.panel["reply"] = ("sim", tr("Şimdilik yok. Elindeki görevler: {0}").format(", ".join(tr(t) for t in act) or tr("yok")))
+        elif what == "fact":
+            facts = NP.FACTS[a.role]
+            k = getattr(a, "_fact_i", 0)
+            a._fact_i = k + 1
+            self.panel["reply"] = ("real", tr(facts[k % len(facts)]))
+        elif what == "help":
+            a.helped = True
+            events.emit("npc.task_with_player", target="energy", npc=a.id)
+            self.game.earn(0, 5)
+            self.panel["reply"] = ("sim", tr("Sağ ol! Birlikte daha hızlı oldu. Panellerin verimi geri geldi."))
+        self.rebuild()
+
+    def accept_offer(self):
+        mid = self.panel.get("offer")
+        if mid and self.missions.accept(mid):
+            self.panel["offer"] = None
+            self.panel["reply"] = ("sim", tr("Harika, kolay gelsin! Görev listene eklendi."))
+        self.rebuild()
 
     def _can_sample(self, zn):
         return self.st["sampled"].get(zn["key"], -1) != self.sol()
@@ -249,7 +345,7 @@ class ExploreScene(Scene):
     def analyze(self):
         n = sum(self.st["samples"].values())
         rp = n * 15
-        self.game.s["rp"] = self.game.s.get("rp", 0) + rp
+        self.game.earn(0, rp)
         self.st["analyzed"] += n
         self.st["samples"] = {}
         self.app.toast(tr("Analiz tamam: +{0} RP").format(rp), "violet", "flask")
@@ -286,7 +382,7 @@ class ExploreScene(Scene):
             self.app.toast("Oksijen düşük: bir yaşam alanına dön", "orange", "warning")
         n = self.nearest()
         if n and not self.panel:
-            nm = tr(n[1]["name"])
+            nm = (tr("Konuş: {0}").format(n[1].p.name)) if n[0] == "npc" else tr(n[1]["name"])
             self.prompt = tr("[E] {0}").format(nm) if not self.touch else nm
         else:
             self.prompt = None
@@ -337,6 +433,8 @@ class ExploreScene(Scene):
                  label=tr("Kıyafet O₂"), value=f"%{self.st['o2']:.0f}", size=12)
         ns = sum(self.st["samples"].values())
         draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 104), 13, C["text_dim"], raw=True)
+        self.draw_missions(surf)
+        self.draw_npc_labels(surf)
         self.draw_minimap(surf)
         if self.prompt:
             draw_text(surf, self.prompt, (W // 2, H - 150), 22, C["text"], bold=True, anchor="center", glow=C["cyan"], raw=True)
@@ -348,6 +446,62 @@ class ExploreScene(Scene):
                   (W // 2, H - 22), 13, C["text_mute"], anchor="center")
         if self.big_map:
             self.draw_bigmap(surf)
+
+    def draw_missions(self, surf):
+        mm = getattr(self, "missions", None)
+        if mm is None:
+            return
+        from ..mars.missions import BY_ID
+        act = mm.active()
+        x, y = 24, TOPBAR_H + 160
+        h = 40 + sum(22 + 20 * len(BY_ID[m][4]) for m in act[:3]) if act else 64
+        glass_panel(surf, (x, y, 360, h), C["gold"], 160, 14)
+        draw_text(surf, "GÖREVLER", (x + 16, y + 10), 15, C["gold"], bold=True)
+        yy = y + 36
+        if not act:
+            draw_text(surf, "Bir kolonistle konuşup görev iste.", (x + 16, yy), 13, C["text_dim"])
+        for mid in act[:3]:
+            draw_text(surf, BY_ID[mid][1], (x + 16, yy), 15, C["text"], bold=True)
+            yy += 22
+            for label, have, need in mm.progress_text(mid):
+                ok = have >= need
+                draw_text(surf, ("✓ " if ok else "○ ") + tr(label) + (f"  {have}/{need}" if need > 1 else ""), (x + 26, yy), 13,
+                          C["green"] if ok else C["text_dim"], raw=True)
+                yy += 20
+
+    def draw_npc_labels(self, surf):
+        col = self.modules.get("npcs")
+        if col is None or not hasattr(self.r, "last"):
+            return
+        import numpy as np
+        eye, f, r, u, fpx, cx, cy = self.r.last
+        for a in col.npcs:
+            if a.hidden:
+                continue
+            d = math.hypot(a.x - self.player.x, a.z - self.player.z)
+            if d > 14:
+                continue
+            P = np.array((a.x, a.y + 2.1, a.z), np.float32) - eye
+            z = float(P @ f)
+            if z < 0.5:
+                continue
+            sx, sy = cx + fpx * float(P @ r) / z, cy - fpx * float(P @ u) / z
+            if not self._visible(eye, a.x, a.z):
+                continue                                      # yapının arkasındaki kişinin adı görünmez
+            al = int(255 * max(0.0, min(1.0, (14 - d) / 6)))
+            draw_text(surf, a.p.name.split()[0], (int(sx), int(sy)), 13, a.p.col, bold=True, anchor="midbottom", raw=True, alpha=al)
+
+    def _visible(self, eye, x, z):
+        """Kameradan noktaya yatay görüş hattında yapı var mı (ızgara örneklemesi)."""
+        ex, ez = float(eye[0]), float(eye[2])
+        d = math.hypot(x - ex, z - ez)
+        n = max(2, int(d / 0.8))
+        for k in range(1, n - 1):
+            t = k / n
+            px, pz = ex + (x - ex) * t, ez + (z - ez) * t
+            if self.world.is_blocked(px, pz) and float(eye[1]) * (1 - t) < 4.5:
+                return False
+        return True
 
     def _map_pt(self, x, z, r, scale):
         return int(r.centerx + x * scale), int(r.centery + z * scale)
@@ -400,6 +554,8 @@ class ExploreScene(Scene):
 
     def draw_panel(self, surf):
         kind, o = self.panel["kind"], self.panel["obj"]
+        if kind == "npc":
+            return self.draw_dialog(surf, o)
         r = pygame.Rect(W // 2 - 380, 150, 760, H - 150 - 56)
         glass_panel(surf, r, C["cyan"], 235, 18)
         draw_text(surf, o["name"], (r.x + 24, r.y + 18), 26, C["text"], bold=True)
@@ -415,6 +571,19 @@ class ExploreScene(Scene):
             y += 8
             if y > r.bottom - 110:
                 break
+
+    def draw_dialog(self, surf, a):
+        from ..mars.npcs import ROLE_TR
+        r = pygame.Rect(W // 2 - 380, H - 400, 760, 260)
+        glass_panel(surf, r, a.p.col, 235, 18)
+        draw_text(surf, a.p.name, (r.x + 24, r.y + 16), 24, C["text"], bold=True, raw=True)
+        draw_text(surf, tr(ROLE_TR[a.role]) + " · " + tr(a.p.trait), (r.x + 24, r.y + 48), 14, a.p.col, raw=True)
+        rep = self.panel.get("reply")
+        if rep is None:
+            rep = ("sim", tr("Merhaba! Ben {0}. Bugün {1}.").format(a.p.name.split()[0], tr(_desc_prev(a))))
+        lab, col = TAG[rep[0]]
+        chip(surf, (r.x + 24, r.y + 82), lab, col, 12)
+        draw_paragraph(surf, rep[1], (r.x + 24, r.y + 112), r.w - 48, 16, C["text"], raw=True)
 
     def panel_lines(self, kind, o):
         """(etiket, satırlar) blokları. Gerçek veri ile oyun verisi ayrı bloklarda."""

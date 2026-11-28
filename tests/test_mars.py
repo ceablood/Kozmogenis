@@ -9,6 +9,7 @@ import unittest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ["HOME"] = tempfile.mkdtemp()
+os.environ["AETHERX_SYNC_LOAD"] = "1"
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from aetherx.mars import world as Wd            # noqa: E402
@@ -94,10 +95,10 @@ class SceneTest(unittest.TestCase):
         sc.take_sample()
         sc.take_sample()                                  # aynı gün ikinci numune alınmaz
         self.assertEqual(sc.st["samples"], {"kayaç": 1})
-        rp0 = self.app.game.s.get("rp", 0)
+        rp0 = self.app.game.rp
         sc.close_panel()
         sc.analyze()
-        self.assertEqual(self.app.game.s["rp"], rp0 + 15)
+        self.assertEqual(self.app.game.rp, rp0 + 15)
         self.assertEqual(sc.st["samples"], {})
 
     def test_oxygen_rescue(self):
@@ -117,3 +118,79 @@ class SceneTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NpcAndMissionTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from aetherx.app import App
+        from aetherx.nova_ai import live as LV
+        LV.LIVE.refresh = lambda *a, **k: None
+        cls.app = App(headless=True)
+        cls.app.game.new("TEST", (62, 230, 255))
+        cls.app.on_game_ready()
+        cls.app.go("explore", instant=True)
+        cls.sc = cls.app.scene
+
+    def test_npcs_navigate_and_go_home_at_night(self):
+        import time
+        sc = self.sc
+        col = sc.modules["npcs"]
+        start = [(a.x, a.z) for a in col.npcs]
+        worst = 0.0
+        for _ in range(60 * 30):
+            t = time.perf_counter()
+            sc.update(1 / 60)
+            worst = max(worst, time.perf_counter() - t)
+        moved = sum(1 for a, s0 in zip(col.npcs, start) if math.hypot(a.x - s0[0], a.z - s0[1]) > 3)
+        self.assertGreaterEqual(moved, 7)
+        self.assertFalse(any(sc.world.is_blocked(a.x, a.z) for a in col.npcs if not a.hidden))
+        self.assertLess(worst, 0.25)
+        self.app.game.s["clock"]["minutes"] += 13 * 60
+        for _ in range(60 * 90):
+            sc.update(1 / 60)
+        self.assertGreaterEqual(sum(a.hidden for a in col.npcs), 8)
+        self.app.game.s["clock"]["minutes"] -= 13 * 60
+
+    def test_astar_avoids_buildings(self):
+        nav = self.sc.modules["npcs"].nav
+        a = self.sc.world.door(self.sc.world.structure("hab_c"))
+        b = self.sc.world.door(self.sc.world.structure("energy"))
+        path = nav.astar(a, b)
+        self.assertTrue(path)
+        prev = a
+        for pt in path:
+            self.assertTrue(nav.line_free(prev, pt) or pt == b)
+            prev = pt
+
+    def test_dialog_and_mission_chain(self):
+        from aetherx.mars.missions import MissionManager
+        sc = self.sc
+        mm = sc.missions
+        self.assertIsInstance(mm, MissionManager)
+        for key in ("control", "lab"):
+            sc.player.x, sc.player.z = sc.world.door(sc.world.structure(key))
+            for a in sc.modules["npcs"].npcs:                    # kapıdaki kişiler kenara
+                if math.hypot(a.x - sc.player.x, a.z - sc.player.z) < 4:
+                    a.x += 6
+            sc.interact()
+            sc.close_panel()
+        self.assertIn("m_first_walk", mm.st["done"])
+        sci = next(a for a in sc.modules["npcs"].npcs if a.role == "scientist")
+        sc.player.x, sc.player.z = sci.x + 1, sci.z
+        sc.interact()
+        self.assertEqual(sc.panel["kind"], "npc")
+        self.assertEqual(sci.state, "talk")
+        sc.npc_reply("mission")
+        self.assertEqual(sc.panel["offer"], "m_crater")
+        sc.accept_offer()
+        sc.npc_reply("fact")
+        self.assertEqual(sc.panel["reply"][0], "real")
+        sc.close_panel()
+        self.assertNotEqual(sci.state, "talk")
+        money = self.app.game.money
+        from aetherx.core import events
+        events.emit("mars.sample", zone="crater", sample="kayaç")
+        events.emit("mars.analyzed", count=1, rp=15)
+        self.assertIn("m_crater", mm.st["done"])
+        self.assertEqual(self.app.game.money, money + 1500)
