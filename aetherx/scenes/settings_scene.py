@@ -87,7 +87,7 @@ class SettingsScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.rows = []
-        self.row_h = 46 if self.cat == "audio" else ROW     # SES sayfası 12 satır: panele sığsın diye sık
+        self.row_h = 46 if self.cat == "audio" else 56 if self.cat == "perf" else ROW   # kalabalık sayfalar sık
         for i, (k, lab, ic) in enumerate(CATS):
             b = self.add(Button((40, PY + i * 58, 270, 50), lab, (lambda k=k: self.set_cat(k)), accent=C["violet"], icon=ic, size=15,
                                 style="tab"))
@@ -152,9 +152,22 @@ class SettingsScene(Scene):
         self.toggle("Hareketli kamerada 45 FPS koruması", "Koloni kamerası hareket ederken kare hızı 45'in altına düşerse 3B süper "
                     "örnekleme geçici olarak ×1,5'e iner; kamera durunca tam kaliteye döner.", SET.get("motion_res"),
                     lambda v: (SET.set("motion_res", v), self.changed()))
+        self.toggle("GPU motoru (OpenGL)", tr(self._gpu_status()), bool(SET.get("gpu_engine")),
+                    lambda v: (SET.set("gpu_engine", v), self.app.toast("Değişiklik yeniden başlatınca geçerli olur", "gold",
+                                                                         "settings"), self.changed()))
         self.toggle("FPS göstergesi", "Sağ altta kare hızı (kısayol: F3).", self.app.fps_show, self.set_fps_show)
         self.toggle("Performans grafiği", "Son 180 karenin süresi (ms), 60 ve 30 FPS çizgileriyle.", SET.get("perf_graph"),
                     lambda v: (SET.set("perf_graph", v), self.changed()))
+
+    def _gpu_status(self):
+        from ..engine import context as _ctx
+        g = _ctx.GL.get()
+        if getattr(self.app, "gl", None) is not None and g is not None:
+            return "Açık: " + g.caps.renderer[:60]
+        if not _ctx.available():
+            return "Bu cihazda kullanılamıyor (tarayıcı ya da moderngl yok): yazılım çizici"
+        return "Kapalı: yazılım çizici (yeniden başlatınca açılır)" if SET.get("gpu_engine") is False else \
+            "Açılamadı: ekran kartı sürücüsü OpenGL 3.3 desteklemiyor, yazılım çizici kullanılıyor"
 
     def preset(self, k):
         SET.apply_preset(k)

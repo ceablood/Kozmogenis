@@ -78,12 +78,22 @@ def create_window_context():
         return None
     try:
         import moderngl
-        g = _check(moderngl.create_context(require=MIN_VERSION), "window")
-        GL._inst = g
-        return g
     except Exception as ex:
-        log.warn("gpu", f"pencere bağlamı açılamadı: {ex}")
+        log.warn("gpu", f"moderngl yok: {ex}")
         return None
+    last = None
+    # Linux'ta bazı dağıtımlarda yalnız libGL.so.1 bulunur (geliştirici paketi yoksa libGL.so yoktur)
+    for kw in ({}, {"libgl": "libGL.so.1"}, {"libgl": "libGL.so.1", "libx11": "libX11.so.6"}):
+        try:
+            g = _check(moderngl.create_context(require=MIN_VERSION, **kw), "window")
+            GL._inst = g
+            return g
+        except Exception as ex:
+            last = ex
+            if not kw and sys.platform != "linux":
+                break
+    log.warn("gpu", f"pencere bağlamı açılamadı: {last}")
+    return None
 
 
 def create_standalone_context():

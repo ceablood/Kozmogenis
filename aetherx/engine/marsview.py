@@ -1,0 +1,250 @@
+# -*- coding: utf-8 -*-
+"""
+MARS GÖRÜNÜMÜ (oyun ↔ motor bağlayıcısı)
+Oyun mantığı (mars/*: dünya, oyuncu, NPC'ler, rover, kalkış) değişmez; bu sınıf her karede o durumu okur ve
+GPU sahnesine yansıtır. Oyun bu sınıfa hiçbir şey yazdırmaz (tek yönlü).
+Kurulum: arazi + yapı modelleri (mars.world yerleşimi) + örnekli kayalar + tüneller + roket + rover + astronotlar.
+Her kare:
+  ortam (saat, toz) -> kamera (oyunun kamera düzeneğinden) -> oyuncu/NPC konum ve animasyon durumları ->
+  rover konumu + süspansiyon + tekerlek dönüşü -> roket irtifası + egzoz -> parçacıklar (toz izi, ayak tozu,
+  toz şeytanları) -> gece pencere ışıkları -> çizim.
+HUD'un 3B etiketleri için oyunun beklediği izdüşüm demeti (`last`) aynı biçimde sağlanır.
+"""
+import math
+import random
+
+import numpy as np
+
+from ..core import log
+from . import glmath as M
+from . import mesh as MS
+from . import models as MD
+from .animation import AstronautAnimator, RoverAnimator
+from .camera import Camera
+from .materials import mars_library
+from .particles import Particles
+from .physics import RaycastVehicle
+from .renderer import Renderer
+from .resources import Resources
+from .scene import InstancedRenderer, MeshRenderer, Node, Scene
+from .terrain import Terrain
+
+F32 = np.float32
+ROLE_ACCENT = {"engineer": "suit_orange", "scientist": "accent_cyan", "pilot": "rocket_red", "doctor": "hab",
+               "miner": "yellow"}
+JOB_ANIM = {"dig": "dig", "scan": "scan", "talk": "talk", "lift": "work", "repair": "work", "build": "work",
+            "water": "scan", "type": "work", "carry": "walk"}
+
+
+class MarsView:
+    def __init__(self, ctx, explore, quality="high"):
+        self.ctx = ctx
+        self.ex = explore
+        self.world = explore.world
+        self.quality = quality
+        self.res = Resources(ctx)
+        self.L = mars_library(self.res, quality)
+        self.r = Renderer(ctx, self.res, quality)
+        self.terrain = Terrain(ctx, self.res, self.world, quality)
+        self.particles = Particles(ctx, self.res, quality, lambda x, z: self.terrain.height(x, z))
+        self.r.extras += [self.terrain, self.particles]
+        self.cam = Camera(fov=58.0, near=0.12, far=1500.0)
+        self.scene = Scene()
+        self.windows = []
+        self.rng = random.Random(7)
+        self._build()
+        self.last = None
+        self._foot_phase = 0.0
+        self._devil_t = 30.0
+        self._track_t = 0.0
+        log.info("gpu", "Mars sahnesi kuruldu")
+
+    # ------------------------------------------------------------ kurulum
+    def _build(self):
+        w, L, res, root = self.world, self.L, self.res, self.scene.root
+        for s in w.structures:
+            mk = MD.STRUCTURE_MODELS[s["key"]](s)
+            yaw = 0.0
+            dx, dz = w.door(s)                       # hava kilidi/kapı oyunun kapı noktasına baksın
+            if s["key"].startswith("hab"):
+                yaw = math.atan2(-(dx - s["x"]), -(dz - s["z"])) + math.pi
+            node = MD.instantiate(mk, res, L, root, (s["x"], w.h(s["x"], s["z"]), s["z"]), yaw)
+            node.tag = s["key"]
+        from ..mars.world import TUNNELS
+        for a, b in TUNNELS:
+            sa, sb = w.structure(a), w.structure(b)
+            ra, rb = min(sa["w"], sa["d"]) / 2, min(sb["w"], sb["d"]) / 2
+            dx, dz = sb["x"] - sa["x"], sb["z"] - sa["z"]
+            Ln = math.hypot(dx, dz)
+            p0 = (sa["x"] + dx / Ln * (ra - 0.4), 1.0, sa["z"] + dz / Ln * (ra - 0.4))
+            p1 = (sb["x"] - dx / Ln * (rb - 0.4), 1.0, sb["z"] - dz / Ln * (rb - 0.4))
+            key = f"tunnel_{a}_{b}"
+            tube = res.mesh(key, lambda p0=p0, p1=p1: MS.tube([p0, ((p0[0] + p1[0]) / 2, 1.05, (p0[2] + p1[2]) / 2), p1], 0.95, 24))
+            n = root.add(Node(key, (0, w.h((p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2), 0)))
+            n.attach(MeshRenderer(tube, L["hab"]))
+            for t in np.linspace(0.15, 0.85, 4):
+                rx, rz = p0[0] + (p1[0] - p0[0]) * t, p0[2] + (p1[2] - p0[2]) * t
+                ring = res.mesh("tunnel_ring", lambda: MS.torus(1.0, 0.07, 32, 8).transform(M.rotate_x(math.pi / 2)))
+                ang = math.atan2(p1[0] - p0[0], p1[2] - p0[2])
+                rn = root.add(Node("halka", (rx, w.h(rx, rz) + 1.0, rz), M.quat_axis((0, 1, 0), ang)))
+                rn.attach(MeshRenderer(ring, L["hab_trim"]))
+        # kayalar: 6 çeşit, örnekli
+        variants = MD.rock_variants()
+        meshes = [res.mesh(k, b) for k, b in variants]
+        groups = [[] for _ in meshes]
+        rng = np.random.default_rng(5)
+        for k, (x, z, s_, a, t_) in enumerate(w.rocks):
+            groups[k % len(meshes)].append(M.translate(x, w.h(x, z) - 0.08 * s_, z) @ M.rotate_y(a)
+                                           @ M.scale(s_ * 0.95, s_ * rng.uniform(0.65, 0.95), s_ * 0.9))
+        # dağınık küçük çakıllar (görsel; çarpışmasız)
+        pebbles = []
+        for _ in range({"low": 400, "medium": 900, "high": 1800, "ultra": 3200}.get(self.quality, 1800)):
+            x, z = rng.uniform(-95, 95, 2)
+            if abs(x) < 34 and -26 < z < 24:
+                continue
+            s_ = rng.uniform(0.05, 0.22)
+            pebbles.append(M.translate(x, w.h(x, z), z) @ M.rotate_y(rng.uniform(0, 6.28)) @ M.scale(s_, s_ * 0.7, s_))
+        for mesh, mats in zip(meshes, groups):
+            if mats:
+                root.add(Node("kayalar")).attach(InstancedRenderer(mesh, self.L["rock"], np.array(mats), max_dist=260))
+        root.add(Node("çakıllar")).attach(InstancedRenderer(meshes[0], self.L["rock_red"], np.array(pebbles), shadow=False,
+                                                            max_dist=70, cell=25))
+        # roket
+        pad = w.structure("pad")
+        self.pad_xyz = (pad["x"] - 1.0, w.h(pad["x"], pad["z"]) + 0.35, pad["z"])
+        self.rocket = MD.instantiate(MD.rocket(), res, L, root, self.pad_xyz)
+        # rover
+        self.rover = MD.instantiate(MD.rover(), res, L, root)
+        self.rover_anim = RoverAnimator(self.rover)
+        self.vehicle = RaycastVehicle([(-1.25, 0, -1.45), (1.25, 0, -1.45), (-1.25, 0, 0), (1.25, 0, 0), (-1.25, 0, 1.45),
+                                       (1.25, 0, 1.45)])
+        rv = self.ex.rover
+        self.vehicle.reset(w.h(rv.x, rv.z) if rv else 0.0)
+        # oyuncu ve kolonistler
+        self.player = MD.instantiate(MD.astronaut("suit_orange"), res, L, root)
+        self.player_anim = AstronautAnimator(self.player)
+        self.npcs = {}
+        col = self.ex.modules.get("npcs")
+        if col is not None:
+            for a in col.npcs:
+                node = MD.instantiate(MD.astronaut(ROLE_ACCENT.get(a.role, "suit_orange")), res, L, root)
+                self.npcs[a.id] = (node, AstronautAnimator(node))
+        for n in root.walk():
+            for c in n.components:
+                if isinstance(c, MeshRenderer) and n.name == "pencere":
+                    self.windows.append(c)
+
+    # ------------------------------------------------------------ eşitleme
+    def sync(self, dt):
+        ex, w = self.ex, self.world
+        hour = ex.hour()
+        self.r.env.update(hour, getattr(ex, "dust_level", 0.12), dt)
+        # kamera: oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
+        eye, f, rr, u = ex.r.cam.basis(w)
+        self.cam.pos = np.asarray(eye, F32)
+        self.cam.target = np.asarray(eye + f * 10.0, F32)
+        self.cam.update(dt)
+        lit = self.r.env.day < 0.35
+        for c in self.windows:
+            c.material = self.L["window_lit"] if lit else self.L["window"]
+        # oyuncu
+        p = ex.player
+        self.player.visible = not p.hidden
+        self.player.set_pos(p.x, p.y, p.z)
+        self.player.set_yaw(p.heading)
+        run = p.speed > 3.0
+        self.player_anim.set_state("run" if run and p.state == "walk" else ("walk" if p.state == "walk" else "idle"))
+        self.player_anim.update(dt, p.speed)
+        if p.state == "walk" and not p.hidden:
+            self._foot_phase += dt * p.speed * 0.9
+            if self._foot_phase > 1.0:
+                self._foot_phase = 0.0
+                self.particles.footstep(np.array((p.x, p.y + 0.05, p.z), F32))
+        # kolonistler
+        col = ex.modules.get("npcs")
+        if col is not None:
+            for a in col.npcs:
+                pair = self.npcs.get(a.id)
+                if pair is None:
+                    continue
+                node, anim = pair
+                d = math.hypot(a.x - p.x, a.z - p.z)
+                node.visible = not a.hidden and d < 140
+                if not node.visible:
+                    continue
+                node.set_pos(a.x, a.y, a.z)
+                node.set_yaw(a.heading)
+                st = a.state
+                if st == "walk":
+                    anim.set_state("walk")
+                elif st == "work" and a.task:
+                    anim.set_state(JOB_ANIM.get(a.task[2], "work"))
+                elif st == "talk":
+                    anim.set_state("talk")
+                else:
+                    anim.set_state("idle")
+                if d < 60:                                   # uzaktakilerin iskeleti güncellenmez (performans)
+                    anim.update(dt, 1.4 if st == "walk" else 0.0)
+                if st == "work" and a.task and a.task[2] in ("repair", "build") and d < 30 and self.rng.random() < dt * 3:
+                    self.particles.sparks_at(np.array((a.x + math.sin(a.heading) * 0.5, a.y + 1.0, a.z + math.cos(a.heading) * 0.5), F32), 5)
+        # rover
+        rv = ex.rover
+        if rv is not None:
+            self.vehicle.step(dt, rv.x, rv.z, rv.heading, w.h)
+            q = M.quat_mul(M.quat_axis((0, 1, 0), rv.heading), M.quat_mul(M.quat_axis((1, 0, 0), -self.vehicle.pitch),
+                                                                          M.quat_axis((0, 0, 1), self.vehicle.roll)))
+            base_y = self.vehicle.y - self.vehicle.wheels[0].rest
+            self.rover.set_pos(rv.x, base_y, rv.z)
+            self.rover.set_rot(q)
+            self.rover_anim.update(dt, rv.v, rv.steer, [c - 0.0 for c in self.vehicle.wheel_offsets()])
+            if abs(rv.v) > 0.8:
+                back = np.array((rv.x - math.sin(rv.heading) * 2.0, w.h(rv.x, rv.z) + 0.3, rv.z - math.cos(rv.heading) * 2.0), F32)
+                vel = np.array((math.sin(rv.heading), 0, math.cos(rv.heading)), F32) * rv.v
+                self.particles.dust_trail(back, vel, min(1.6, abs(rv.v) / 4))
+                self._track_t += dt
+                if self._track_t > 0.05:
+                    self._track_t = 0.0
+                    for sx in (-1.25, 1.25):
+                        tx = rv.x + math.cos(rv.heading) * sx
+                        tz = rv.z - math.sin(rv.heading) * sx
+                        self.terrain.paint_track(tx, tz, 0.5, 0.55)
+        self.terrain.flush()
+        # roket
+        a = ex.ascent
+        if a is not None:
+            show = a.state in ("pre", "count") or (a.state == "flight" and a.h < 8000)
+            self.rocket.visible = show
+            alt = a.h if a.state == "flight" else 0.0
+            self.rocket.set_pos(self.pad_xyz[0] + a.x * 0.02 * 0, self.pad_xyz[1] + alt, self.pad_xyz[2])
+            if a.state == "flight":
+                self.cam.add_shake(min(0.6, 30.0 / max(30.0, alt)) * dt * 6) if alt < 400 else None
+                nozzle = np.array((self.pad_xyz[0], self.pad_xyz[1] + alt + 0.2, self.pad_xyz[2]), F32)
+                self.particles.exhaust(nozzle, a.vh, a.throttle, self.pad_xyz[1] if alt < 40 else None)
+        # toz şeytanları: ara sıra, gündüz, uzakta
+        self._devil_t -= dt
+        if self._devil_t <= 0 and self.r.env.day > 0.5:
+            self._devil_t = self.rng.uniform(40, 120)
+            ang = self.rng.uniform(0, math.tau)
+            self.particles.spawn_devil(p.x + math.cos(ang) * 70, p.z + math.sin(ang) * 70, self.rng.uniform(35, 70),
+                                       self.rng.uniform(0.8, 1.4))
+        self.particles.update(dt, self.cam.pos)
+
+    def render(self, target_fb, size):
+        st = self.r.render(self.scene, self.cam, target_fb, size)
+        # HUD etiketleri için izdüşüm (oyunun yazılım kamerasıyla aynı biçim)
+        W, H = size
+        fpx = (H / 2) / math.tan(math.radians(self.cam.fov) / 2)
+        fwd = self.cam.forward
+        right = self.cam.right
+        up = np.cross(right, fwd).astype(F32)
+        self.last = (self.cam.pos.copy(), fwd, right, up, fpx, W / 2, H / 2)
+        return st
+
+    def release(self):
+        try:
+            self.particles.release()
+            self.terrain.release()
+            self.r.release()
+            self.res.release_all()
+        except Exception as ex:
+            log.warn("gpu", f"Mars sahnesi bırakılırken: {ex}")

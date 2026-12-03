@@ -95,7 +95,27 @@ class ExploreScene(Scene):
             self._init_modules()
         self.panel = None
         self.rebuild()
+        self._gpu_init()
         events.emit("mars.entered")
+
+    # ------------------------------------------------------------ GPU görünümü
+    def _gpu_init(self):
+        """GPU kipinde Mars sahnesini motorla kurar (bir kez, uygulamada saklanır). Hata: yazılım çiziciye dönüş."""
+        self.gpu = None
+        if getattr(self.app, "gl", None) is None or getattr(self.app, "gpu_failed", False):
+            return
+        try:
+            v = getattr(self.app, "mars_gpu", None)
+            if v is None or v.ex is not self:
+                from ..engine.marsview import MarsView
+                q = i18n.PREFS.get("quality", "high")
+                v = self.app.mars_gpu = MarsView(self.app.gl.ctx, self, q)
+            self.gpu = v
+            self.bloom_k = 0.0                        # GPU kendi bloom'unu yapar; işlemci bloom'u kapalı
+        except Exception as ex:
+            log.error("explore.gpu", f"GPU sahnesi kurulamadı, yazılım çizici: {ex}", ex)
+            self.app.gpu_failed = True
+            self.gpu = None
 
     def _init_modules(self):
         """NPC'ler ve görev yöneticisi ayrı modüllerdir; biri hata verirse sahne çalışmaya devam eder."""
@@ -121,7 +141,7 @@ class ExploreScene(Scene):
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
         rd = self.st.get("rover")
-        self.rover = Rover.from_dict(self.world, rd) if rd else Rover(self.world, 3.0, 9.5, -math.pi / 2)
+        self.rover = Rover.from_dict(self.world, rd) if rd else Rover(self.world, 7.0, 9.5, -math.pi / 2)
         self.modules["rover"] = self.rover
         self.ascent = Ascent()
         old = M.get("missions")
@@ -576,6 +596,13 @@ class ExploreScene(Scene):
         else:
             self.prompt = None
         self._sound_update(dt)
+        if getattr(self, "gpu", None) is not None:
+            try:
+                self.gpu.sync(dt)
+            except Exception as ex:
+                log.error("explore.gpu", f"eşitleme: {ex}", ex)
+                self.gpu = None
+                self.bloom_k = 0.6
         self._bias_t -= dt
         if self._bias_t <= 0 and self.modules.get("npcs") is not None:
             from ..mars import advisor as AD
@@ -696,7 +723,19 @@ class ExploreScene(Scene):
             surf.fill((10, 8, 12))
             return
         rect = pygame.Rect(0, 0, W, H)
-        self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
+        if getattr(self, "gpu", None) is not None:
+            try:
+                fb, size = self.app.gl.scene_target()
+                self.gpu.render(fb, size)
+                self.r.last = self.gpu.last                 # HUD etiketleri GPU kamerasıyla hizalı
+                surf.fill((0, 0, 0, 0))                     # 3B görüntü arayüzün altında (bindirme)
+            except Exception as ex:
+                log.error("explore.gpu", f"çizim: {ex}", ex)
+                self.gpu = None
+                self.bloom_k = 0.6
+                self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
+        else:
+            self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
         self.draw_hud(surf)
         self.draw_widgets(surf)
 
