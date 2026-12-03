@@ -36,6 +36,24 @@ def _clip(text, n):
     return (cut[:i + 1] if i > n // 3 else cut[:cut.rfind(" ")]) + " …"
 
 
+class _WeatherTick:
+    """Hava sistemini oyun saatine bağlar (modül döngüsünde korumalı çalışır)."""
+
+    def __init__(self, scene):
+        self.sc = scene
+        self.last = None
+
+    def update(self, dt):
+        sc = self.sc
+        try:
+            m = sc.game.s["clock"]["minutes"]
+        except Exception:
+            return
+        dh = 0.0 if self.last is None else max(0.0, (m - self.last) / 60.0)
+        self.last = m
+        sc.weather.update(dh, sc.hour(), dt)
+
+
 def _desc_prev(a):
     st = a.state
     a.state = a._prev[0] if getattr(a, "_prev", None) else st
@@ -126,6 +144,11 @@ class ExploreScene(Scene):
             self.modules["npcs"] = Colonists(self.world, self.player, self.hour)
         except Exception as ex:
             log.error("mars.npcs", f"başlatılamadı: {ex}", ex)
+        from ..engine.weather import Weather
+        self.weather = Weather(seed=int(self.game.s.get("seed", 17)) % 9973)
+        if isinstance(self.st.get("weather"), dict):
+            self.weather.load(self.st["weather"])
+        self.modules["weather"] = _WeatherTick(self)
         from ..mars.speech import NpcSpeech
         self.speech = self.modules["speech"] = NpcSpeech(self)
         # NOVA görev olaylarını sesli bildirir (seslendirme kapalıysa robot bipleri)
@@ -137,6 +160,7 @@ class ExploreScene(Scene):
                 tr("Yeni görev: {0}.").format(tr(_BY[ev["id"]][1]))))),
             ("rocket.launched", events.on("rocket.launched", lambda ev: self.app.audio.speak(
                 tr("Yörüngeye ulaştık. Harika bir uçuştu!")))),
+            ("weather.changed", events.on("weather.changed", self._on_weather)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -157,7 +181,23 @@ class ExploreScene(Scene):
         if not self.missions.active() and "m_first_walk" in self.missions.available():
             self.missions.accept("m_first_walk")
 
+    @property
+    def dust_level(self):
+        w = getattr(self, "weather", None)
+        return w.dust if w is not None else 0.12
+
+    def _on_weather(self, ev):
+        msgs = {"regional": "Dikkat: bölgesel toz fırtınası başlıyor. Görüş ve güneş enerjisi düşecek.",
+                "global": "Dikkat: küresel toz fırtınası! Güneş panelleri neredeyse hiç üretmeyecek; dışarıda dikkatli ol.",
+                "hazy": "Hava puslanıyor; rüzgâr artıyor.", "clear": "Toz dağıldı, hava açıldı."}
+        txt = tr(msgs.get(ev["state"], ""))
+        if txt:
+            self.app.toast(txt, "orange" if ev["state"] in ("regional", "global") else "cyan", "warning")
+            self.app.audio.speak(txt)
+
     def exit(self):
+        if getattr(self, "weather", None) is not None and self.game.s:
+            self.st["weather"] = self.weather.to_dict()
         if getattr(self, "sound", None) is not None:
             self.sound.stop_all()
         for name, fn in getattr(self, "_nova_subs", []):
@@ -750,6 +790,12 @@ class ExploreScene(Scene):
                  label=tr("Kıyafet O₂"), value=f"%{self.st['o2']:.0f}", size=12)
         ns = sum(self.st["samples"].values())
         draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 104), 13, C["text_dim"], raw=True)
+        wt = getattr(self, "weather", None)
+        if wt is not None:
+            wd = wt.state_dict()
+            col = C["orange"] if wd["state"] in ("regional", "global") else C["text_dim"]
+            draw_text(surf, tr("Hava: {0} · toz τ {1} · rüzgâr {2} m/s").format(tr(wd["name"]), wd["tau"], wd["wind"]),
+                      (x + 16, y + 56), 13, col, raw=True)
         self.draw_missions(surf)
         self.draw_npc_labels(surf)
         self.draw_minimap(surf)

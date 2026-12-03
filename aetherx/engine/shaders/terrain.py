@@ -58,6 +58,7 @@ uniform vec4 u_hm;
 uniform sampler2D u_a0; uniform sampler2D u_n0; uniform sampler2D u_o0;   // regolit
 uniform sampler2D u_a1; uniform sampler2D u_n1; uniform sampler2D u_o1;   // bazalt kaya
 uniform float u_detail;
+uniform float u_frost;         // sabah kırağısı (Viking 2 gözlemi): düz ve gölgeli yüzeylerde ince, lekeli beyazlık
 
 vec3 hnormal(vec2 uv) {
     float t = u_hm.w * u_hm.z / textureSize(u_height, 0).x;   // 1 metin hücresi (uv)
@@ -100,6 +101,10 @@ void main() {
     albedo *= 0.85 + 0.3 * macro;                                               // geniş renk lekeleri
     albedo = mix(albedo, albedo * vec3(0.78, 0.74, 0.72), mask.r * 0.85);        // yol
     albedo = mix(albedo, albedo * 0.72, mask.b);                                // lastik izi
+    if (u_frost > 0.01) {
+        float fr = u_frost * saturate(N0.y * 3.0 - 2.0) * smoothstep(0.45, 0.75, fbm(v_wpos.xz * 0.35 + 9.0, 4));
+        albedo = mix(albedo, vec3(0.80, 0.80, 0.84), fr * 0.55);
+    }
     float ao = mix(o0.r, o1.r, rock);
     float rough = mix(0.95, 0.88, rock);
     // ayrıntı normali (yalnız yakında)

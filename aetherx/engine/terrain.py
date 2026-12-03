@@ -151,6 +151,7 @@ class Terrain:
         self.t_reg = res.texset("regolith", n=n)
         self.t_bas = res.texset("basalt", n=n)
         self.detail = 0.0 if quality == "low" else 1.0
+        self.frost = 0.0
         self.track_dirty = False
         self.stats = {}
 
@@ -223,6 +224,7 @@ class Terrain:
         for k, name in enumerate(("u_a0", "u_n0", "u_o0", "u_a1", "u_n1", "u_o1")):
             p.set(name, 12 + k)
         p.set("u_detail", self.detail)
+        p.set("u_frost", float(self.frost))
         vp = r._frame["u_view_proj"]
         sets = self.patches(r.cam.pos, M.Frustum(vp), r.view_dist + 300)
         tot = 0

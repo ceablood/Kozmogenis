@@ -227,6 +227,19 @@ class MarsView:
             ang = self.rng.uniform(0, math.tau)
             self.particles.spawn_devil(p.x + math.cos(ang) * 70, p.z + math.sin(ang) * 70, self.rng.uniform(35, 70),
                                        self.rng.uniform(0.8, 1.4))
+        wt = getattr(ex, "weather", None)
+        if wt is not None:
+            self.particles.wind = wt.wind_vec() * 0.35          # ince atmosfer: parçacığa etkisi düşük
+            self.terrain.frost = wt.frost
+            if wt.dust > 0.45:                                 # fırtınada esen toz perdesi
+                k = (wt.dust - 0.45) * 2.0
+                n = int(6 * k * self.particles.k) + 1
+                for _ in range(n):
+                    off = np.array((self.rng.uniform(-30, 30), self.rng.uniform(0.2, 4.0), self.rng.uniform(-30, 30)), F32)
+                    pos = self.cam.pos + off
+                    pos[1] = self.terrain.height(pos[0], pos[2]) + off[1]
+                    self.particles.dust.emit(1, pos, wt.wind_vec() * 0.5, 5.0, 1.5, 6.0, (0.7, 0.48, 0.32, 0.22), 4,
+                                             drag=0.8, grav=0.0, spin=0.4, rng=self.particles.rng)
         self.particles.update(dt, self.cam.pos)
 
     def render(self, target_fb, size):
