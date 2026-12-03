@@ -24,6 +24,10 @@ class PostFX:
         self.p_comp = g("composite", P.QUAD_VS, P.COMPOSITE_FS)
         self.p_fxaa = g("fxaa", P.QUAD_VS, P.FXAA_FS)
         self.p_blit = g("blit", P.QUAD_VS, P.BLIT_FS)
+        self.p_rays = g("godrays", P.QUAD_VS, P.GODRAY_FS)
+        self.sun_uv = None
+        self.rays_k = 0.0
+        self.rays = quality in ("medium", "high", "ultra")
         self.kernel = M.hemisphere_kernel(16)
         self.size = None
         self.targets = []
@@ -67,6 +71,7 @@ class PostFX:
             self.chain.append(self._tex((max(1, cw), max(1, ch))))
             cw, ch = cw // 2, ch // 2
         self.ldr, self.ldr_fb = self._tex((w, h), 4, "f1")
+        self.ray_tex, self.ray_fb = self._tex((max(1, w // 2), max(1, h // 2)), 4)
 
     def _pass(self, prog, fb, size, **uni):
         fb.use()
@@ -110,10 +115,15 @@ class PostFX:
             t, fb = self.chain[i - 1]
             self._pass(self.p_up, fb, t.size, u_src=src, u_texel=(1.0 / src.size[0], 1.0 / src.size[1]), u_radius=1.0)
         ctx.disable(ctx.BLEND)
+        rays_on = bool(self.rays and self.sun_uv is not None and self.rays_k > 0.02
+                       and -0.3 < self.sun_uv[0] < 1.3 and -0.3 < self.sun_uv[1] < 1.3)
+        if rays_on:
+            self._pass(self.p_rays, self.ray_fb, self.ray_tex.size, u_depth=depth, u_hdr=hdr, u_sun_uv=self.sun_uv,
+                       u_strength=self.rays_k, u_decay=0.965)
         self._pass(self.p_comp, self.ldr_fb, (w, h), u_hdr=hdr, u_ao=self.ao, u_bloom=self.chain[0][0], u_depth=depth,
                    u_exposure=self.exposure, u_bloom_k=self.bloom_k, u_ao_k=self.ao_k if self.ssao else 0.0,
                    u_vignette=self.vignette, u_grain=self.grain, u_saturation=self.saturation, u_lift=self.lift,
-                   u_gain=self.gain, u_time=time)
+                   u_gain=self.gain, u_time=time, u_rays=self.ray_tex, u_rays_on=1.0 if rays_on else 0.0)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
                    u_on=1.0 if self.fxaa else 0.0)
 

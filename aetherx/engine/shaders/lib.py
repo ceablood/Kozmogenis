@@ -185,6 +185,11 @@ vec3 ambient_light(vec3 N, vec3 V, vec3 albedo, float rough, float metal, float 
     vec3 diff = (1.0 - F) * (1.0 - metal) * albedo * irr;
     vec3 R = reflect(-V, N);
     vec3 env = mix(sky_down, sky_up * 1.4, saturate(R.y * 0.5 + 0.6));
+#ifdef HAS_ENV
+    // yansıma küpü: gökyüzünün gerçek rengi ve güneşin yansıması; zemin yarıküresi koyu zemin rengine yaklaşır
+    vec3 envc = env_specular(R, rough, env);
+    env = R.y < 0.0 ? mix(envc, sky_down, saturate(-R.y * 3.0)) : envc;
+#endif
     // yaklaşık bölünmüş toplam (Karis) analitik uyumu
     vec2 ab = vec2(1.04, -1.04) * (rough * rough * 0.75 + 0.25 * rough);
     vec3 specE = env * (F * (1.0 - rough * 0.7) + ab.x * 0.02);
@@ -313,5 +318,20 @@ vec3 triplanar_w(vec3 N, float k) {
 }
 """
 
+ENVMAP = r"""
+// Gökyüzü yansıma küpü (envprobe.py): pürüzlülüğe göre mip seviyesi (pürüzlü yüzey bulanık yansıtır)
+uniform samplerCube u_env;
+uniform float u_env_on;
+uniform float u_env_mips;
+vec3 env_specular(vec3 R, float rough, vec3 fallback) {
+    if (u_env_on < 0.5) return fallback;
+    return textureLod(u_env, R, rough * u_env_mips).rgb;
+}
+vec3 env_diffuse(vec3 N, vec3 fallback) {
+    if (u_env_on < 0.5) return fallback;
+    return textureLod(u_env, N, u_env_mips).rgb;
+}
+"""
+
 LIBRARY = {"common": COMMON, "frame": FRAME, "noise": NOISE, "pbr": PBR, "shadows": SHADOWS,
-           "atmosphere": ATMOSPHERE, "tonemap": TONEMAP, "normals": NORMALS}
+           "atmosphere": ATMOSPHERE, "tonemap": TONEMAP, "normals": NORMALS, "envmap": ENVMAP}

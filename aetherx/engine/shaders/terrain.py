@@ -38,9 +38,11 @@ void main() {
 """
 
 FS = r"""
+#define HAS_ENV 1
 #include "common"
 #include "frame"
 #include "noise"
+#include "envmap"
 #include "pbr"
 #include "shadows"
 #include "atmosphere"

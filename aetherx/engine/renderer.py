@@ -17,6 +17,7 @@ import time
 import numpy as np
 
 from . import glmath as M
+from .envprobe import EnvProbe
 from .post import PostFX
 from .shadows import CascadedShadows
 from .sky import Environment, Sky
@@ -57,6 +58,7 @@ class Renderer:
         self.sky = Sky(ctx, res, self.quad)
         self.shadows = CascadedShadows(ctx, res, quality)
         self.post = PostFX(ctx, res, self.quad, quality)
+        self.probe = EnvProbe(ctx, self, 64 if quality in ("high", "ultra") else 32)
         self.p_std = res.program("standard", STD.VS, STD.FS)
         self.p_inst = res.program("standard_i", STD.VS, STD.FS, defines={"INSTANCED": 1})
         self.size = None
@@ -119,6 +121,7 @@ class Renderer:
     def prepare_program(self, prog, lights=()):
         self.set_frame(prog)
         self.shadows.bind(prog)
+        self.probe.bind(prog)
         self._lights(prog, lights)
 
     # ------------------------------------------------------------ ana çizim
@@ -130,6 +133,7 @@ class Renderer:
         cam.aspect = self.size[0] / self.size[1]
         env = self.env
         view, proj, vp = self._prep_frame(cam, env)
+        self.probe.update(env)
         frustum = M.Frustum(vp)
         # 1) gölgeler
         if self.shadows.enabled and env.day > 0.02:
@@ -205,6 +209,13 @@ class Renderer:
         t2 = time.perf_counter()
         # 3) son işlem
         self.post.exposure = env.exposure
+        sun_uv = None
+        if env.sun_dir[1] > -0.05:
+            pc = vp @ np.array((*(cam.pos + env.sun_dir * 1000.0), 1.0), F32)
+            if pc[3] > 0:
+                sun_uv = (float(pc[0] / pc[3] * 0.5 + 0.5), float(pc[1] / pc[3] * 0.5 + 0.5))
+        self.post.sun_uv = sun_uv
+        self.post.rays_k = env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
         self.post.run(self.hdr, self.depth, proj, target_fb, target_size, env.time, flip)
         t3 = time.perf_counter()
         st = dict(scene.stats)
@@ -218,5 +229,6 @@ class Renderer:
             if o is not None:
                 o.release()
         self.shadows.release()
+        self.probe.release()
         self.post.release()
         self.quad.release()

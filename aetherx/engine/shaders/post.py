@@ -152,9 +152,12 @@ uniform float u_saturation;
 uniform vec3 u_lift;
 uniform vec3 u_gain;
 uniform float u_time;
+uniform sampler2D u_rays;
+uniform float u_rays_on;
 void main() {
     vec3 c = texture(u_hdr, v_uv).rgb;
     float ao = texture(u_ao, v_uv).r;
+    if (u_rays_on > 0.5) c += texture(u_rays, v_uv).rgb;
     c *= mix(1.0, ao, u_ao_k);
     c += texture(u_bloom, v_uv).rgb * u_bloom_k;
     vec3 m = tonemap(c, u_exposure);
@@ -202,4 +205,32 @@ out vec4 f_color;
 uniform sampler2D u_src;
 uniform float u_flip;
 void main() { f_color = texture(u_src, u_flip > 0.5 ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv); }
+"""
+
+GODRAY_FS = r"""
+// Güneş ışınları (crepuscular rays): gökyüzü maskesi güneşin ekran konumuna doğru ışınsal bulanıklaştırılır.
+// Mars'ta tozlu havada gün doğumu/batımında belirgindir. Maske: derinlik = 1 olan (gökyüzü) pikseller.
+#include "common"
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_depth;
+uniform sampler2D u_hdr;
+uniform vec2 u_sun_uv;
+uniform float u_strength;
+uniform float u_decay;
+void main() {
+    vec2 d = (u_sun_uv - v_uv) / 40.0;
+    vec2 uv = v_uv;
+    float illum = 1.0, acc = 0.0;
+    for (int i = 0; i < 40; i++) {
+        uv += d;
+        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+        float sky = step(0.99999, texture(u_depth, uv).r);
+        acc += sky * illum;
+        illum *= u_decay;
+    }
+    vec3 sunc = texture(u_hdr, u_sun_uv).rgb;
+    float fall = saturate(1.0 - length((v_uv - u_sun_uv) * vec2(1.6, 1.0)) * 0.9);
+    f_color = vec4(vec3(1.0, 0.82, 0.62) * acc / 40.0 * u_strength * fall * min(luma(sunc), 6.0) * 0.18, 1.0);
+}
 """
