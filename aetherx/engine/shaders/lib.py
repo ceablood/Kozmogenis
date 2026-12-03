@@ -250,8 +250,8 @@ ATMOSPHERE = r"""
 vec3 mars_sky(vec3 dir, vec3 sun, float day, float dust) {
     float mu = dot(dir, sun);
     float h = max(dir.y, 0.0);
-    vec3 zenith = mix(vec3(0.06, 0.05, 0.07), vec3(0.36, 0.24, 0.17), day);
-    vec3 horizon = mix(vec3(0.10, 0.07, 0.07), vec3(0.78, 0.55, 0.38), day);
+    vec3 zenith = mix(vec3(0.020, 0.018, 0.028), vec3(0.30, 0.17, 0.10), day);
+    vec3 horizon = mix(vec3(0.05, 0.035, 0.035), vec3(0.72, 0.45, 0.28), day);
     vec3 col = mix(horizon, zenith, pow(h, 0.45));
     // ileri saçılma halesi (mavi): Henyey-Greenstein g≈0.75
     float g = 0.76;
@@ -264,7 +264,7 @@ vec3 mars_sky(vec3 dir, vec3 sun, float day, float dust) {
     col = mix(col, vec3(0.55, 0.40, 0.30) * (0.25 + 0.75 * day), dust * 0.6);
     // ufkun altı: zemin yansıması
     if (dir.y < 0.0) col = mix(col, horizon * 0.55, saturate(-dir.y * 6.0));
-    return col * 1.6;
+    return col * 1.05;
 }
 
 // Hava perspektifi: uzaklıkla toz pusu (yükseklikle incelen yoğunluk)
@@ -272,9 +272,10 @@ vec3 aerial(vec3 col, vec3 wpos, vec3 cam, vec3 sun, float day, float dust) {
     vec3 d = wpos - cam;
     float dist = length(d);
     vec3 dir = d / max(dist, 1e-3);
-    float dens = (0.0035 + 0.02 * dust) * exp(-max(wpos.y, 0.0) * 0.03);
+    // Mars'ta açık havada görüş onlarca km'dir; toz arttıkça hızla düşer (gerçek: tau 0,3–0,6 normal, fırtınada >2)
+    float dens = (0.0011 + 0.012 * dust) * exp(-max(wpos.y, 0.0) * 0.012);
     float f = 1.0 - exp(-dist * dens);
-    vec3 haze = mars_sky(normalize(vec3(dir.x, 0.05, dir.z)), sun, day, dust) * 0.85;
+    vec3 haze = mars_sky(normalize(vec3(dir.x, 0.04, dir.z)), sun, day, dust) * 0.8;
     return mix(col, haze, saturate(f));
 }
 """
