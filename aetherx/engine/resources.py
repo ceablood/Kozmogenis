@@ -27,6 +27,7 @@ class Resources:
         self.white = TX.solid(ctx, (1, 1, 1))
         self.flat_normal = TX.solid(ctx, (0.5, 0.5, 1.0))
         self.default_orm = TX.solid(ctx, (1.0, 0.6, 0.0))
+        self.builders = {}                     # id(GpuMesh) -> üretici (toplu çizim ve LOD için yerel veri)
 
     # ------------------------------------------------------------ genel
     def _get(self, key, kind, make):
@@ -42,8 +43,14 @@ class Resources:
         def make():
             data = builder()
             g = MS.GpuMesh(self.ctx, data, key)
+            self.builders[id(g)] = builder
             return g, data.n_verts * 60 + len(data.idx) * 4
         return self._get(("mesh", key), "mesh", make)
+
+    def mesh_data(self, gpu_mesh):
+        """GPU mesh'inin yerel MeshData'sı (yeniden üretilir; toplu çizim/LOD kurulumunda bir kez kullanılır)."""
+        b = self.builders.get(id(gpu_mesh))
+        return b() if b is not None else None
 
     def texset(self, name, **kw):
         def make():

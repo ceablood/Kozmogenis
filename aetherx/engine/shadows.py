@@ -87,9 +87,9 @@ class CascadedShadows:
                 self.prog.set("u_model", it.model)
                 it.mesh.draw(self.prog)
             self.prog_i.set("u_light_vp", vp)
-            for comp, mats, _p in inst:
-                comp.mesh.set_instances(mats)
-                comp.mesh.draw(self.prog_i, instanced=True)
+            for comp, mesh, mats, _p in inst:
+                mesh.set_instances(mats)
+                mesh.draw(self.prog_i, instanced=True)
         ctx.cull_face = "back"
 
     def bind(self, prog, unit=7):

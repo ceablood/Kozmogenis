@@ -138,8 +138,9 @@ class MeshRenderer:
 class InstancedRenderer:
     """Aynı mesh'in birçok kopyası; ayıklama bütün grup için (sınır küresi) ya da parça parça yapılır."""
 
-    def __init__(self, mesh, material, mats, params=None, shadow=True, max_dist=1e9, cell=40.0):
+    def __init__(self, mesh, material, mats, params=None, shadow=True, max_dist=1e9, cell=40.0, lods=None):
         self.mesh = mesh
+        self.lods = sorted(lods or [], key=lambda x: x[0])     # [(uzaklık, mesh)] hücre merkezine göre
         self.material = material
         self.shadow = shadow
         self.max_dist = max_dist
@@ -160,18 +161,23 @@ class InstancedRenderer:
         self._last = None
 
     def visible(self, frustum, cam_pos, max_dist=None):
+        """[(mesh, matrisler, parametreler)] — LOD'a göre gruplanmış görünür örnekler."""
         md = self.max_dist if max_dist is None else min(self.max_dist, max_dist)
-        mats, pars = [], []
+        groups = {}
         for c, r, m, p in self.cells:
-            if np.linalg.norm(c - cam_pos) - r > md:
+            d = float(np.linalg.norm(c - cam_pos))
+            if d - r > md:
                 continue
             if frustum is not None and not frustum.sphere(c, r):
                 continue
-            mats.append(m)
-            pars.append(p)
-        if not mats:
-            return None, None
-        return np.concatenate(mats), np.concatenate(pars)
+            mesh = self.mesh
+            for ld, alt in self.lods:
+                if d - r * 0.5 > ld:
+                    mesh = alt
+            g = groups.setdefault(id(mesh), (mesh, [], []))
+            g[1].append(m)
+            g[2].append(p)
+        return [(mesh, np.concatenate(ms), np.concatenate(ps)) for mesh, ms, ps in groups.values()]
 
 
 class PointLight:
@@ -237,9 +243,8 @@ class Scene:
                 elif isinstance(comp, InstancedRenderer):
                     if shadow_pass and not comp.shadow:
                         continue
-                    mats, pars = comp.visible(shadow_frustum if shadow_pass else frustum, cam_pos, max_dist)
-                    if mats is not None:
-                        inst.append((comp, mats, pars))
+                    for mesh, mats, pars in comp.visible(shadow_frustum if shadow_pass else frustum, cam_pos, max_dist):
+                        inst.append((comp, mesh, mats, pars))
                         ninst += len(mats)
                 elif isinstance(comp, PointLight) and comp.enabled and not shadow_pass:
                     p = node.world_pos

@@ -184,12 +184,12 @@ class Renderer:
         pi = self.p_inst
         if inst:
             self.prepare_program(pi, lights)
-            for comp, mats, pars in inst:
+            for comp, mesh, mats, pars in inst:
                 comp.material.apply(pi, self.res)
-                comp.mesh.set_instances(mats, pars)
-                comp.mesh.draw(pi, instanced=True)
+                mesh.set_instances(mats, pars)
+                mesh.draw(pi, instanced=True)
                 dc += 1
-                tris += comp.mesh.n_idx // 3 * len(mats)
+                tris += mesh.n_idx // 3 * len(mats)
         self.sky.draw(self, env)
         # saydamlar
         if transparent:

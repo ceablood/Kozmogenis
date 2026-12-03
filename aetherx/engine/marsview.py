@@ -104,9 +104,13 @@ class MarsView:
                 continue
             s_ = rng.uniform(0.05, 0.22)
             pebbles.append(M.translate(x, w.h(x, z), z) @ M.rotate_y(rng.uniform(0, 6.28)) @ M.scale(s_, s_ * 0.7, s_))
-        for mesh, mats in zip(meshes, groups):
+        from . import lodgen
+        for (key, build), mesh, mats in zip(variants, meshes, groups):
             if mats:
-                root.add(Node("kayalar")).attach(InstancedRenderer(mesh, self.L["rock"], np.array(mats), max_dist=260))
+                lods = [(d, res.mesh(f"{key}_lod{i}", (lambda dd=dd: dd))) for i, (d, dd) in
+                        enumerate(lodgen.make_lods(build(), (0.4, 0.12), (35.0, 90.0)))]
+                root.add(Node("kayalar")).attach(InstancedRenderer(mesh, self.L["rock"], np.array(mats), max_dist=260,
+                                                                   lods=lods))
         root.add(Node("çakıllar")).attach(InstancedRenderer(meshes[0], self.L["rock_red"], np.array(pebbles), shadow=False,
                                                             max_dist=70, cell=25))
         # roket
@@ -129,6 +133,18 @@ class MarsView:
             for a in col.npcs:
                 node = MD.instantiate(MD.astronaut(ROLE_ACCENT.get(a.role, "suit_orange")), res, L, root)
                 self.npcs[a.id] = (node, AstronautAnimator(node))
+        # durağan yapı parçalarını malzeme+bölgeye göre birleştir (çizim çağrısı azalır); pencereler (gece değişir),
+        # saydamlar ve hareketli modeller hariç
+        from .batching import batch
+        structure_roots = {id(n) for n in root.children if n.tag}
+        static_nodes = set()
+        for n in root.children:
+            if id(n) in structure_roots or n.name.startswith(("tunnel_", "halka")):
+                for c in n.walk():
+                    static_nodes.add(id(c))
+        made, merged = batch(self.scene, res, res.mesh_data,
+                             lambda node, comp: id(node) in static_nodes and node.name != "pencere" and not comp.material.transparent)
+        self.batch_info = (made, merged)
         for n in root.walk():
             for c in n.components:
                 if isinstance(c, MeshRenderer) and n.name == "pencere":

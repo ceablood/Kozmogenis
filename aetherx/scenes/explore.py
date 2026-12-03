@@ -782,14 +782,14 @@ class ExploreScene(Scene):
     def draw_hud(self, surf):
         # sol üst: başlık + gerçek koşullar
         x, y = 24, TOPBAR_H + 14
-        glass_panel(surf, (x, y, 360, 132), C["orange"], 170, 14)
+        glass_panel(surf, (x, y, 360, 148), C["orange"], 170, 14)
         draw_text(surf, "MARS KOLONİSİ", (x + 16, y + 10), 20, C["text"], bold=True)
         draw_text(surf, tr("Sol {0} · saat {1:02d}:{2:02d}").format(self.sol() + 1, int(self.hour()), int(self.hour() % 1 * 60)),
                   (x + 16, y + 36), 14, C["text_dim"], raw=True)
-        draw_bar(surf, (x + 16, y + 80, 328, 16), self.st["o2"] / 100, C["cyan"] if self.st["o2"] > 20 else C["red"],
+        draw_bar(surf, (x + 16, y + 96, 328, 16), self.st["o2"] / 100, C["cyan"] if self.st["o2"] > 20 else C["red"],
                  label=tr("Kıyafet O₂"), value=f"%{self.st['o2']:.0f}", size=12)
         ns = sum(self.st["samples"].values())
-        draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 104), 13, C["text_dim"], raw=True)
+        draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 120), 13, C["text_dim"], raw=True)
         wt = getattr(self, "weather", None)
         if wt is not None:
             wd = wt.state_dict()
@@ -823,7 +823,7 @@ class ExploreScene(Scene):
             return
         from ..mars.missions import BY_ID
         act = mm.active()
-        x, y = 24, TOPBAR_H + 160
+        x, y = 24, TOPBAR_H + 176
         h = 40 + sum(22 + 20 * len(BY_ID[m][4]) for m in act[:3]) if act else 64
         glass_panel(surf, (x, y, 360, h), C["gold"], 160, 14)
         draw_text(surf, "GÖREVLER", (x + 16, y + 10), 15, C["gold"], bold=True)
