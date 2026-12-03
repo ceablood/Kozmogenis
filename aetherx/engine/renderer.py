@@ -1,0 +1,222 @@
+# -*- coding: utf-8 -*-
+"""
+ÇİZİCİ — bir karenin geçişleri
+  1) Ortam: güneş, gökyüzü renkleri, uyduların konumu (sky.Environment)
+  2) Kademeli gölge haritaları: gölge atan opak nesneler + örnekli gruplar + arazi (shadows.py)
+  3) HDR hedefe (RGBA16F + derinlik dokusu):
+       arazi (terrain.py) -> opak nesneler (malzemeye göre sıralı) -> örnekli gruplar -> gökyüzü (derinlik ≤ 1)
+       -> saydamlar (uzaktan yakına, karışımlı) -> parçacıklar (toplamsal/alfa)
+  4) Son işlem: SSAO, bloom, ACES, renk derecelendirme, vinyet, gren, FXAA (post.py)
+  5) Hedef çerçeve tamponuna (pencere ya da ekran görüntüsü için FBO)
+Dış çizerler (arazi, parçacık, iz) `draw_opaque(renderer)`, `draw_shadow(renderer, prog, vp)`,
+`draw_transparent(renderer)` yöntemlerinden istediklerini sağlar.
+İstatistik: çizim çağrısı, üçgen, ayıklanan nesne, geçiş süreleri (profiler.py ile).
+"""
+import time
+
+import numpy as np
+
+from . import glmath as M
+from .post import PostFX
+from .shadows import CascadedShadows
+from .sky import Environment, Sky
+from .shaders import standard as STD
+
+F32 = np.float32
+VIEW_DIST = {"low": 160.0, "medium": 220.0, "high": 300.0, "ultra": 420.0}
+RENDER_SCALE = {"low": 0.67, "medium": 0.8, "high": 1.0, "ultra": 1.0}
+
+
+class FullscreenQuad:
+    """Tam ekran üçgen çifti; program başına VAO."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.vbo = ctx.buffer(np.array((-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1), F32).tobytes())
+        self.vaos = {}
+
+    def render(self, prog):
+        v = self.vaos.get(id(prog))
+        if v is None:
+            v = self.vaos[id(prog)] = self.ctx.vertex_array(prog, [(self.vbo, "2f", "in_pos")])
+        v.render()
+
+    def release(self):
+        for v in self.vaos.values():
+            v.release()
+        self.vbo.release()
+
+
+class Renderer:
+    def __init__(self, ctx, res, quality="high"):
+        self.ctx = ctx
+        self.res = res
+        self.quality = quality
+        self.quad = FullscreenQuad(ctx)
+        self.env = Environment()
+        self.sky = Sky(ctx, res, self.quad)
+        self.shadows = CascadedShadows(ctx, res, quality)
+        self.post = PostFX(ctx, res, self.quad, quality)
+        self.p_std = res.program("standard", STD.VS, STD.FS)
+        self.p_inst = res.program("standard_i", STD.VS, STD.FS, defines={"INSTANCED": 1})
+        self.size = None
+        self.hdr = self.depth = self.fbo = None
+        self.view_dist = VIEW_DIST.get(quality, 300.0)
+        self.render_scale = RENDER_SCALE.get(quality, 1.0)
+        self.extras = []                     # arazi, parçacıklar…
+        self.stats = {}
+        self._frame = {}
+        self.cam = None
+
+    # ------------------------------------------------------------ hedefler
+    def resize(self, w, h):
+        w, h = max(8, int(w * self.render_scale)), max(8, int(h * self.render_scale))
+        if self.size == (w, h):
+            return
+        import moderngl
+        for o in (self.fbo, self.hdr, self.depth):
+            if o is not None:
+                o.release()
+        self.size = (w, h)
+        self.hdr = self.ctx.texture((w, h), 4, dtype="f2")
+        self.hdr.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.hdr.repeat_x = self.hdr.repeat_y = False
+        self.depth = self.ctx.depth_texture((w, h))
+        self.depth.repeat_x = self.depth.repeat_y = False
+        self.fbo = self.ctx.framebuffer(color_attachments=[self.hdr], depth_attachment=self.depth)
+
+    # ------------------------------------------------------------ kare uniform'ları
+    def set_frame(self, prog):
+        f = self._frame
+        for k, v in f.items():
+            prog.set(k, v)
+
+    def _prep_frame(self, cam, env):
+        view, proj, vp, ivp = cam.matrices()
+        self._frame = {
+            "u_view": view, "u_proj": proj, "u_view_proj": vp, "u_inv_view_proj": ivp,
+            "u_cam_pos": tuple(cam.pos), "u_sun_dir": tuple(env.sun_dir), "u_sun_color": tuple(env.sun_color),
+            "u_sky_up": tuple(env.sky_up), "u_sky_down": tuple(env.sky_down), "u_time": float(env.time),
+            "u_day": float(env.day), "u_dust": float(env.dust), "u_near_far": (cam.near, cam.far),
+            "u_resolution": (float(self.size[0]), float(self.size[1])),
+        }
+        return view, proj, vp
+
+    def _lights(self, prog, lights):
+        n = min(16, len(lights))
+        prog.set("u_nlights", n)
+        if n:
+            pos = np.zeros((16, 3), F32)
+            col = np.zeros((16, 3), F32)
+            rad = np.ones(16, F32)
+            for i, (_d, p, c, r) in enumerate(lights[:16]):
+                pos[i], col[i], rad[i] = p, c, r
+            prog.set("u_lpos", pos)
+            prog.set("u_lcol", col)
+            if prog.has("u_lrad"):
+                prog.prog["u_lrad"].write(rad.tobytes())
+
+    def prepare_program(self, prog, lights=()):
+        self.set_frame(prog)
+        self.shadows.bind(prog)
+        self._lights(prog, lights)
+
+    # ------------------------------------------------------------ ana çizim
+    def render(self, scene, cam, target_fb, target_size, flip=False):
+        ctx = self.ctx
+        t0 = time.perf_counter()
+        self.cam = cam
+        self.resize(*target_size)
+        cam.aspect = self.size[0] / self.size[1]
+        env = self.env
+        view, proj, vp = self._prep_frame(cam, env)
+        frustum = M.Frustum(vp)
+        # 1) gölgeler
+        if self.shadows.enabled and env.day > 0.02:
+            self.shadows.compute(cam, env.sun_dir)
+
+            def items(c, fr):
+                op, _tr, inst, _l = scene.collect(None, cam.pos, self.shadows.splits[c] + 60, env.time, True, fr)
+                return op, inst
+            self.shadows.render(items)
+            for ex in self.extras:
+                if hasattr(ex, "draw_shadow"):
+                    for c in range(self.shadows.n):
+                        ctx.viewport = (c * self.shadows.size, 0, self.shadows.size, self.shadows.size)
+                        ex.draw_shadow(self, self.shadows.mats[c], self.shadows.frusta[c])
+        t1 = time.perf_counter()
+        # 2) sahne
+        opaque, transparent, inst, lights = scene.collect(frustum, cam.pos, self.view_dist, env.time)
+        self.lights = lights
+        self.fbo.use()
+        ctx.viewport = (0, 0, *self.size)
+        self.fbo.clear(0.0, 0.0, 0.0, 1.0, depth=1.0)
+        ctx.enable(ctx.DEPTH_TEST)
+        ctx.enable(ctx.CULL_FACE)
+        ctx.cull_face = "back"
+        ctx.disable(ctx.BLEND)
+        for ex in self.extras:
+            if hasattr(ex, "draw_opaque"):
+                ex.draw_opaque(self)
+        dc = 0
+        tris = 0
+        p = self.p_std
+        self.prepare_program(p, lights)
+        cur = None
+        for it in opaque:
+            if it.material is not cur:
+                cur = it.material
+                cur.apply(p, self.res)
+                if cur.double_sided:
+                    ctx.disable(ctx.CULL_FACE)
+                else:
+                    ctx.enable(ctx.CULL_FACE)
+            p.set("u_model", it.model)
+            p.set("u_ipar", tuple(it.params))
+            it.mesh.draw(p)
+            dc += 1
+            tris += it.mesh.n_idx // 3
+        ctx.enable(ctx.CULL_FACE)
+        pi = self.p_inst
+        if inst:
+            self.prepare_program(pi, lights)
+            for comp, mats, pars in inst:
+                comp.material.apply(pi, self.res)
+                comp.mesh.set_instances(mats, pars)
+                comp.mesh.draw(pi, instanced=True)
+                dc += 1
+                tris += comp.mesh.n_idx // 3 * len(mats)
+        self.sky.draw(self, env)
+        # saydamlar
+        if transparent:
+            ctx.enable(ctx.BLEND)
+            ctx.blend_func = ctx.SRC_ALPHA, ctx.ONE_MINUS_SRC_ALPHA
+            self.prepare_program(p, lights)
+            for it in transparent:
+                it.material.apply(p, self.res)
+                p.set("u_model", it.model)
+                p.set("u_ipar", tuple(it.params))
+                it.mesh.draw(p)
+                dc += 1
+            ctx.disable(ctx.BLEND)
+        for ex in self.extras:
+            if hasattr(ex, "draw_transparent"):
+                ex.draw_transparent(self)
+        t2 = time.perf_counter()
+        # 3) son işlem
+        self.post.exposure = env.exposure
+        self.post.run(self.hdr, self.depth, proj, target_fb, target_size, env.time, flip)
+        t3 = time.perf_counter()
+        st = dict(scene.stats)
+        st.update(draw_calls=dc, triangles=tris, ms_shadow=(t1 - t0) * 1000, ms_scene=(t2 - t1) * 1000,
+                  ms_post=(t3 - t2) * 1000, res=self.size)
+        self.stats = st
+        return st
+
+    def release(self):
+        for o in (self.fbo, self.hdr, self.depth):
+            if o is not None:
+                o.release()
+        self.shadows.release()
+        self.post.release()
+        self.quad.release()

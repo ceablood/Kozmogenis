@@ -1,0 +1,124 @@
+# -*- coding: utf-8 -*-
+"""
+SON İŞLEM: HDR sahne -> SSAO -> bloom -> birleştirme/ton eşleme -> FXAA -> hedef.
+Ara hedefler çözünürlük değişince yeniden kurulur. Kalite kademesi: SSAO ve bloom düşükte kapalı/sığ.
+"""
+import numpy as np
+
+from . import glmath as M
+from .shaders import post as P
+
+F32 = np.float32
+
+
+class PostFX:
+    def __init__(self, ctx, res, quad, quality="high"):
+        self.ctx, self.res, self.quad = ctx, res, quad
+        self.q = quality
+        g = res.program
+        self.p_ssao = g("ssao", P.QUAD_VS, P.SSAO_FS)
+        self.p_aob = g("ao_blur", P.QUAD_VS, P.AO_BLUR_FS)
+        self.p_bright = g("bright", P.QUAD_VS, P.BRIGHT_FS)
+        self.p_down = g("down", P.QUAD_VS, P.DOWN_FS)
+        self.p_up = g("up", P.QUAD_VS, P.UP_FS)
+        self.p_comp = g("composite", P.QUAD_VS, P.COMPOSITE_FS)
+        self.p_fxaa = g("fxaa", P.QUAD_VS, P.FXAA_FS)
+        self.p_blit = g("blit", P.QUAD_VS, P.BLIT_FS)
+        self.kernel = M.hemisphere_kernel(16)
+        self.size = None
+        self.targets = []
+        # ayarlanabilir değerler (sahne/ortam değiştirebilir)
+        self.exposure = 1.0
+        self.bloom_k = 0.06
+        self.ao_k = 0.85
+        self.vignette = 0.28
+        self.grain = 0.012
+        self.saturation = 1.06
+        self.lift = (0.985, 0.995, 1.03)
+        self.gain = (1.03, 1.0, 0.96)
+        self.fxaa = True
+        self.ssao = quality in ("high", "ultra", "medium")
+        self.bloom_levels = {"low": 3, "medium": 4, "high": 5, "ultra": 6}.get(quality, 5)
+
+    # ------------------------------------------------------------ hedefler
+    def _tex(self, size, comps=4, dtype="f2"):
+        import moderngl
+        t = self.ctx.texture(size, comps, dtype=dtype)
+        t.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        t.repeat_x = t.repeat_y = False
+        fb = self.ctx.framebuffer(color_attachments=[t])
+        self.targets.append((t, fb))
+        return t, fb
+
+    def resize(self, w, h):
+        if self.size == (w, h):
+            return
+        for t, fb in self.targets:
+            fb.release()
+            t.release()
+        self.targets = []
+        self.size = (w, h)
+        hw, hh = max(1, w // 2), max(1, h // 2)
+        self.ao_raw, self.ao_raw_fb = self._tex((hw, hh), 1, "f1")
+        self.ao, self.ao_fb = self._tex((hw, hh), 1, "f1")
+        self.chain = []
+        cw, ch = hw, hh
+        for _ in range(self.bloom_levels):
+            self.chain.append(self._tex((max(1, cw), max(1, ch))))
+            cw, ch = cw // 2, ch // 2
+        self.ldr, self.ldr_fb = self._tex((w, h), 4, "f1")
+
+    def _pass(self, prog, fb, size, **uni):
+        fb.use()
+        self.ctx.viewport = (0, 0, *size)
+        unit = 0
+        for k, v in uni.items():
+            if hasattr(v, "use") and hasattr(v, "size"):
+                v.use(unit)
+                prog.set(k, unit)
+                unit += 1
+            else:
+                prog.set(k, v)
+        self.quad.render(prog.prog)
+
+    # ------------------------------------------------------------ zincir
+    def run(self, hdr, depth, cam_proj, target_fb, target_size, time=0.0, flip=False):
+        ctx = self.ctx
+        ctx.disable(ctx.DEPTH_TEST)
+        ctx.disable(ctx.BLEND)
+        w, h = hdr.size
+        self.resize(w, h)
+        hs = self.ao.size
+        if self.ssao and self.ao_k > 0:
+            self._pass(self.p_ssao, self.ao_raw_fb, hs, u_depth=depth, u_proj=cam_proj, u_inv_proj=M.inverse(cam_proj),
+                       u_kernel=self.kernel, u_texel=(1.0 / hs[0], 1.0 / hs[1]), u_radius=0.65, u_power=1.6)
+            self._pass(self.p_aob, self.ao_fb, hs, u_ao=self.ao_raw, u_depth=depth, u_texel=(1.0 / hs[0], 1.0 / hs[1]))
+        else:
+            self.ao_fb.use()
+            self.ao_fb.clear(1.0, 1.0, 1.0, 1.0)
+        # bloom
+        t0, fb0 = self.chain[0]
+        self._pass(self.p_bright, fb0, t0.size, u_src=hdr, u_threshold=1.4, u_knee=0.6)
+        for i in range(1, len(self.chain)):
+            src = self.chain[i - 1][0]
+            t, fb = self.chain[i]
+            self._pass(self.p_down, fb, t.size, u_src=src, u_texel=(1.0 / src.size[0], 1.0 / src.size[1]))
+        ctx.enable(ctx.BLEND)
+        ctx.blend_func = ctx.ONE, ctx.ONE
+        for i in range(len(self.chain) - 1, 0, -1):
+            src = self.chain[i][0]
+            t, fb = self.chain[i - 1]
+            self._pass(self.p_up, fb, t.size, u_src=src, u_texel=(1.0 / src.size[0], 1.0 / src.size[1]), u_radius=1.0)
+        ctx.disable(ctx.BLEND)
+        self._pass(self.p_comp, self.ldr_fb, (w, h), u_hdr=hdr, u_ao=self.ao, u_bloom=self.chain[0][0], u_depth=depth,
+                   u_exposure=self.exposure, u_bloom_k=self.bloom_k, u_ao_k=self.ao_k if self.ssao else 0.0,
+                   u_vignette=self.vignette, u_grain=self.grain, u_saturation=self.saturation, u_lift=self.lift,
+                   u_gain=self.gain, u_time=time)
+        self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
+                   u_on=1.0 if self.fxaa else 0.0)
+
+    def release(self):
+        for t, fb in self.targets:
+            fb.release()
+            t.release()
+        self.targets = []

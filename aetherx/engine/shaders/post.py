@@ -1,0 +1,205 @@
+# -*- coding: utf-8 -*-
+"""
+SON İŞLEM ZİNCİRİ
+  SSAO      — derinlikten görüntü-uzayı konumu ve normali; 16 örnekli yarıküre çekirdeği; yarım çözünürlük
+  AO_BLUR   — derinliğe duyarlı 4×4 bulanıklaştırma (kenarlar taşmaz)
+  BRIGHT    — yumuşak eşikli parlaklık çıkarımı (bloom girdisi)
+  DOWN/UP   — çift süzgeçli (dual-filter) bulanık zincir: 13 dokunuşlu küçültme, çadır süzgeçli büyütme
+  COMPOSITE — AO + bloom + pozlama + ACES + renk derecelendirme (Mars sıcak/gölge soğuk) + vinyet + film greni
+  FXAA      — kenar yumuşatma (Lottes 3.11 sadeleştirilmiş)
+"""
+
+QUAD_VS = r"""
+in vec2 in_pos;
+out vec2 v_uv;
+void main() { v_uv = in_pos * 0.5 + 0.5; gl_Position = vec4(in_pos, 0.0, 1.0); }
+"""
+
+SSAO_FS = r"""
+#include "common"
+#include "noise"
+in vec2 v_uv;
+out vec4 f_ao;
+uniform sampler2D u_depth;
+uniform mat4 u_proj;
+uniform mat4 u_inv_proj;
+uniform vec3 u_kernel[16];
+uniform vec2 u_texel;
+uniform float u_radius;
+uniform float u_power;
+vec3 view_pos(vec2 uv) {
+    float d = texture(u_depth, uv).r;
+    vec4 p = u_inv_proj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+}
+void main() {
+    float d0 = texture(u_depth, v_uv).r;
+    if (d0 >= 0.99999) { f_ao = vec4(1.0); return; }
+    vec3 P = view_pos(v_uv);
+    vec3 px = view_pos(v_uv + vec2(u_texel.x, 0.0)) - P;
+    vec3 py = view_pos(v_uv + vec2(0.0, u_texel.y)) - P;
+    vec3 N = normalize(cross(px, py));
+    float a = hash12(gl_FragCoord.xy) * TAU;
+    vec3 rnd = vec3(cos(a), sin(a), 0.0);
+    vec3 T = normalize(rnd - N * dot(rnd, N));
+    mat3 TBN = mat3(T, cross(N, T), N);
+    float occ = 0.0;
+    float rad = u_radius * clamp(-P.z * 0.08, 0.4, 3.0);
+    for (int i = 0; i < 16; i++) {
+        vec3 s = P + TBN * u_kernel[i] * rad;
+        vec4 o = u_proj * vec4(s, 1.0);
+        vec2 uv = o.xy / o.w * 0.5 + 0.5;
+        float sz = view_pos(uv).z;
+        float range = smoothstep(0.0, 1.0, rad / abs(P.z - sz));
+        occ += (sz >= s.z + 0.03 ? 1.0 : 0.0) * range;
+    }
+    float ao = pow(1.0 - occ / 16.0, u_power);
+    f_ao = vec4(ao, ao, ao, 1.0);
+}
+"""
+
+AO_BLUR_FS = r"""
+in vec2 v_uv;
+out vec4 f_ao;
+uniform sampler2D u_ao;
+uniform sampler2D u_depth;
+uniform vec2 u_texel;
+void main() {
+    float d0 = texture(u_depth, v_uv).r;
+    float s = 0.0, w = 0.0;
+    for (int y = -2; y < 2; y++)
+        for (int x = -2; x < 2; x++) {
+            vec2 uv = v_uv + (vec2(x, y) + 0.5) * u_texel;
+            float dd = abs(texture(u_depth, uv).r - d0);
+            float k = 1.0 / (1e-4 + dd * 4000.0);
+            s += texture(u_ao, uv).r * k;
+            w += k;
+        }
+    float ao = s / w;
+    f_ao = vec4(ao, ao, ao, 1.0);
+}
+"""
+
+BRIGHT_FS = r"""
+#include "common"
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform float u_threshold;
+uniform float u_knee;
+void main() {
+    vec3 c = texture(u_src, v_uv).rgb;
+    float br = max(c.r, max(c.g, c.b));
+    float soft = clamp(br - u_threshold + u_knee, 0.0, 2.0 * u_knee);
+    soft = soft * soft / (4.0 * u_knee + 1e-5);
+    float contrib = max(soft, br - u_threshold) / max(br, 1e-5);
+    f_color = vec4(min(c * contrib, vec3(64.0)), 1.0);
+}
+"""
+
+DOWN_FS = r"""
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform vec2 u_texel;
+void main() {
+    vec2 t = u_texel;
+    vec3 a = texture(u_src, v_uv + t * vec2(-2, 2)).rgb, b = texture(u_src, v_uv + t * vec2(0, 2)).rgb;
+    vec3 c = texture(u_src, v_uv + t * vec2(2, 2)).rgb, d = texture(u_src, v_uv + t * vec2(-2, 0)).rgb;
+    vec3 e = texture(u_src, v_uv).rgb, f = texture(u_src, v_uv + t * vec2(2, 0)).rgb;
+    vec3 g = texture(u_src, v_uv + t * vec2(-2, -2)).rgb, h = texture(u_src, v_uv + t * vec2(0, -2)).rgb;
+    vec3 i = texture(u_src, v_uv + t * vec2(2, -2)).rgb, j = texture(u_src, v_uv + t * vec2(-1, 1)).rgb;
+    vec3 k = texture(u_src, v_uv + t * vec2(1, 1)).rgb, l = texture(u_src, v_uv + t * vec2(-1, -1)).rgb;
+    vec3 m = texture(u_src, v_uv + t * vec2(1, -1)).rgb;
+    vec3 o = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+    f_color = vec4(o, 1.0);
+}
+"""
+
+UP_FS = r"""
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform vec2 u_texel;
+uniform float u_radius;
+void main() {
+    vec2 t = u_texel * u_radius;
+    vec3 s = texture(u_src, v_uv).rgb * 4.0;
+    s += (texture(u_src, v_uv + vec2(-t.x, 0)).rgb + texture(u_src, v_uv + vec2(t.x, 0)).rgb
+        + texture(u_src, v_uv + vec2(0, -t.y)).rgb + texture(u_src, v_uv + vec2(0, t.y)).rgb) * 2.0;
+    s += texture(u_src, v_uv + vec2(-t.x, -t.y)).rgb + texture(u_src, v_uv + vec2(t.x, -t.y)).rgb
+       + texture(u_src, v_uv + vec2(-t.x, t.y)).rgb + texture(u_src, v_uv + vec2(t.x, t.y)).rgb;
+    f_color = vec4(s / 16.0, 1.0);
+}
+"""
+
+COMPOSITE_FS = r"""
+#include "common"
+#include "noise"
+#include "tonemap"
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_hdr;
+uniform sampler2D u_ao;
+uniform sampler2D u_bloom;
+uniform sampler2D u_depth;
+uniform float u_exposure;
+uniform float u_bloom_k;
+uniform float u_ao_k;
+uniform float u_vignette;
+uniform float u_grain;
+uniform float u_saturation;
+uniform vec3 u_lift;
+uniform vec3 u_gain;
+uniform float u_time;
+void main() {
+    vec3 c = texture(u_hdr, v_uv).rgb;
+    float ao = texture(u_ao, v_uv).r;
+    c *= mix(1.0, ao, u_ao_k);
+    c += texture(u_bloom, v_uv).rgb * u_bloom_k;
+    vec3 m = tonemap(c, u_exposure);
+    // renk derecelendirme: gölgelere hafif soğuk kaldırma, ışıklara sıcak kazanç (Mars sinematik görünümü)
+    float l = luma(m);
+    m = m * mix(u_lift, u_gain, smoothstep(0.0, 1.0, l)) + u_lift * 0.04 * (1.0 - l);
+    m = mix(vec3(luma(m)), m, u_saturation);
+    vec2 q = v_uv - 0.5;
+    m *= 1.0 - u_vignette * smoothstep(0.35, 0.95, length(q * vec2(1.05, 1.0)));
+    m += (hash12(gl_FragCoord.xy + fract(u_time) * 731.0) - 0.5) * u_grain;
+    f_color = vec4(saturate3(m), luma(saturate3(m)));     // alfa = luma (FXAA girdisi)
+}
+"""
+
+FXAA_FS = r"""
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform vec2 u_texel;
+uniform float u_on;
+float L(vec2 uv) { return texture(u_src, uv).a; }
+void main() {
+    vec3 rgbM = texture(u_src, v_uv).rgb;
+    if (u_on < 0.5) { f_color = vec4(rgbM, 1.0); return; }
+    float lM = L(v_uv);
+    float lNW = L(v_uv + vec2(-1, 1) * u_texel), lNE = L(v_uv + vec2(1, 1) * u_texel);
+    float lSW = L(v_uv + vec2(-1, -1) * u_texel), lSE = L(v_uv + vec2(1, -1) * u_texel);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if (lMax - lMin < max(0.0312, lMax * 0.125)) { f_color = vec4(rgbM, 1.0); return; }
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+    float red = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+    float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+    dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * u_texel;
+    vec3 a = 0.5 * (texture(u_src, v_uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(u_src, v_uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture(u_src, v_uv + dir * -0.5).rgb + texture(u_src, v_uv + dir * 0.5).rgb);
+    float lB = dot(b, vec3(0.299, 0.587, 0.114));
+    f_color = vec4((lB < lMin || lB > lMax) ? a : b, 1.0);
+}
+"""
+
+BLIT_FS = r"""
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform float u_flip;
+void main() { f_color = texture(u_src, u_flip > 0.5 ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv); }
+"""

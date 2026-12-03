@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""GPU motoru: matematik, geometri (sarım yönü), dokular; GPU testleri başsız EGL bağlamıyla (yoksa atlanır)."""
+import math
+import os
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+from aetherx.engine import glmath as M          # noqa: E402
+from aetherx.engine import mesh as MS           # noqa: E402
+from aetherx.engine import texture as TX        # noqa: E402
+
+
+def outward_ratio(d, center_fn):
+    t = d.idx.reshape(-1, 3)
+    a, b, c = d.pos[t[:, 0]], d.pos[t[:, 1]], d.pos[t[:, 2]]
+    n = np.cross(b - a, c - a)
+    cen = (a + b + c) / 3
+    ok = np.linalg.norm(n, axis=1) > 1e-9
+    return float((np.einsum("ij,ij->i", n, cen - center_fn(cen)) > 0)[ok].mean())
+
+
+class MathTest(unittest.TestCase):
+    def test_look_at_and_projection(self):
+        v = M.look_at((0, 0, 5), (0, 0, 0))
+        p = M.perspective(60, 1.0, 0.1, 100)
+        clip = p @ v @ np.array((0, 0, 0, 1), np.float32)
+        self.assertAlmostEqual(clip[0] / clip[3], 0.0, places=5)
+        self.assertTrue(-1 < clip[2] / clip[3] < 1)
+
+    def test_quat_roundtrip(self):
+        q = M.quat_euler(0.7, -0.3, 0.2)
+        q2 = M.mat_to_quat(M.quat_to_mat(q)[:3, :3])
+        self.assertGreater(abs(float(np.dot(q, q2))), 0.9999)
+        v = M.quat_rotate(M.quat_axis((0, 1, 0), math.pi / 2), np.array((1, 0, 0), np.float32))
+        np.testing.assert_allclose(v, (0, 0, -1), atol=1e-5)
+
+    def test_frustum_culls(self):
+        vp = M.perspective(60, 1.0, 0.1, 100) @ M.look_at((0, 0, 0), (0, 0, -1))
+        fr = M.Frustum(vp)
+        self.assertTrue(fr.sphere((0, 0, -10), 1))
+        self.assertFalse(fr.sphere((0, 0, 10), 1))
+        self.assertFalse(fr.sphere((50, 0, -10), 1))
+        self.assertTrue(fr.aabb(M.AABB((-1, -1, -11), (1, 1, -9))))
+
+    def test_rays(self):
+        self.assertAlmostEqual(M.AABB((-1, -1, -1), (1, 1, 1)).ray(np.array((0, 0, 5.0)), np.array((0, 0, -1.0))), 4.0, 5)
+        self.assertAlmostEqual(M.Sphere((0, 0, 0), 1).ray(np.array((0, 0, 5.0)), np.array((0, 0, -1.0))), 4.0, 5)
+        t = M.ray_triangle(np.array((0.2, 0.2, 1.0)), np.array((0, 0, -1.0)), np.array((0, 0, 0.0)),
+                           np.array((1, 0, 0.0)), np.array((0, 1, 0.0)))
+        self.assertAlmostEqual(t, 1.0, 5)
+
+    def test_sun_moves(self):
+        noon, night = M.sun_direction(12.0), M.sun_direction(0.0)
+        self.assertGreater(noon[1], 0.5)
+        self.assertLess(night[1], 0)
+
+
+class MeshTest(unittest.TestCase):
+    def test_all_primitives_face_outward(self):
+        mean = lambda d: (lambda c: d.pos.mean(0))
+        cases = {
+            "box": (MS.box(1, 2, 3), None), "sphere": (MS.uv_sphere(1, 16, 8), None), "dome": (MS.dome(2), "origin"),
+            "ico": (MS.icosphere(1, 2), None), "cyl": (MS.cylinder(0.5, 2), (0, 1, 0)), "capsule": (MS.capsule(), (0, 0.5, 0)),
+            "rbox": (MS.rounded_box(2, 1, 1), None), "extrude": (MS.extrude([(0, 0), (1, 0), (1, 1), (0, 1)], 2), (0.5, 1, 0.5)),
+            "lathe": (MS.lathe([(0, 0), (1, 0.2), (0.8, 1), (0, 1.2)]), (0, 0.6, 0)),
+        }
+        for name, (d, ref) in cases.items():
+            if ref is None:
+                fn = (lambda c, d=d: d.pos.mean(0))
+            elif ref == "origin":
+                fn = (lambda c: np.zeros(3, np.float32))
+            else:
+                fn = (lambda c, r=ref: np.array(r, np.float32))
+            self.assertGreater(outward_ratio(d, fn), 0.97, name)
+        tor = MS.torus(1, 0.2)
+        ring = lambda c: c * np.array((1, 0, 1), np.float32) / np.linalg.norm(c * np.array((1, 0, 1)), axis=1, keepdims=True)
+        self.assertGreater(outward_ratio(tor, ring), 0.97)
+        tb = MS.tube([(0, 0, 0), (0, 0, 1), (0, 0, 2)], 0.3)
+        self.assertGreater(outward_ratio(tb, lambda c: c * np.array((0, 0, 1), np.float32)), 0.97)
+
+    def test_tangents_and_merge(self):
+        d = MS.MeshData.merge([MS.box(), MS.icosphere(1, 1).translated(3, 0, 0)])
+        d.compute_tangents()
+        self.assertEqual(d.tan.shape, (d.n_verts, 4))
+        np.testing.assert_allclose(np.abs(np.sum(d.tan[:, :3] * d.nrm, 1)).max(), 0, atol=1e-4)
+        self.assertEqual(d.interleave().shape[1], 15)
+
+    def test_displace_and_flat(self):
+        r = MS.icosphere(1, 2).displace(0.3, 2.0, 5)
+        f = r.flat()
+        self.assertEqual(f.n_verts, r.n_tris * 3)
+
+
+class TextureTest(unittest.TestCase):
+    def test_tileable(self):
+        rng = np.random.default_rng(1)
+        n = TX.tile_noise(64, 8, rng)
+        self.assertLess(abs(float(n[:, 0].mean() - n[:, -1].mean())), 0.08)
+        for name, f in TX.GENERATORS.items():
+            ts = f(n=64) if "n" in f.__code__.co_varnames else f()
+            self.assertEqual(ts.albedo.shape[-1], 3, name)
+            self.assertTrue(np.all((ts.orm >= 0) & (ts.orm <= 1)), name)
+
+
+class GpuTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from aetherx.engine import context
+        g = context.create_standalone_context()
+        if g is None:
+            raise unittest.SkipTest("OpenGL 3.3 bağlamı yok")
+        cls.ctx = g.ctx
+
+    def test_render_frame(self):
+        from aetherx.engine.resources import Resources
+        from aetherx.engine.renderer import Renderer
+        from aetherx.engine.scene import Scene, Node, MeshRenderer
+        from aetherx.engine.camera import Camera
+        from aetherx.engine.materials import mars_library
+        res = Resources(self.ctx)
+        L = mars_library(res, "low")
+        r = Renderer(self.ctx, res, "low")
+        sc = Scene()
+        g = res.mesh("g", lambda: MS.grid(40, 40, 8, 8))
+        sc.add(Node("zemin")).attach(MeshRenderer(g, L["regolith"]))
+        b = res.mesh("b", lambda: MS.box(2, 2, 2))
+        sc.add(Node("kutu", (0, 1, 0))).attach(MeshRenderer(b, L["hab"]))
+        sc.add(Node("uzak", (0, 1, 900))).attach(MeshRenderer(b, L["hab"]))     # görüş mesafesi dışında
+        cam = Camera()
+        cam.pos, cam.target = M.vec3(6, 4, 8), M.vec3(0, 1, 0)
+        r.env.update(11.0, 0.1, 0.0)
+        out = self.ctx.texture((320, 180), 4)
+        fb = self.ctx.framebuffer(color_attachments=[out])
+        st = r.render(sc, cam, fb, (320, 180))
+        self.assertEqual(st["drawn"], 2)
+        self.assertEqual(st["culled"], 1)
+        img = np.frombuffer(fb.read(components=3), np.uint8).reshape(180, 320, 3)
+        self.assertGreater(img.std(), 10)                   # boş/tek renk değil
+        self.assertGreater(img[90:, :, 0].mean(), img[90:, :, 2].mean())   # zemin kırmızımsı (Mars)
+
+
+if __name__ == "__main__":
+    unittest.main()
