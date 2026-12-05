@@ -30,6 +30,7 @@ Komutlar:
   clouds [0..1|auto]    su buzu bulutları: örtme, mevsim (günöte kuşağı), alacakaranlık ışığı
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
   panels [clean]        güneş paneli toz çarpanı, son temizlenme olayı; clean = elle temizlik (astronot fırçası)
+  reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
   sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
   clear                 konsolu temizle
 """
@@ -74,7 +75,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "clear"):
+                     "pano", "panels", "reload", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -322,6 +323,21 @@ class Console:
         f = dc.farm
         self.out(f"tarla: {f.n} panel · merkez ({f.x:.0f}, {f.z:.0f}) · yarıçap {f.r:.0f} m · "
                  f"temizlenme kaydı {len(dc.events)}")
+
+    def c_reload(self, mode=None):
+        v = self._need_view()
+        from .hotreload import ShaderReloader
+        rl = getattr(v, "reloader", None)
+        if rl is None:
+            rl = v.reloader = ShaderReloader(v.res.programs)
+        if mode == "auto":
+            rl.auto = not rl.auto
+            return self.out(f"otomatik yeniden yükleme {'açık' if rl.auto else 'kapalı'} · {len(rl.names)} modül izleniyor")
+        done, errs, dt = rl.reload(force=(mode == "all"))
+        self.out(f"{done} program yeniden derlendi ({dt * 1000:.0f} ms)" if done or not errs else "derlenemedi",
+                 "info" if not errs else "err")
+        for name, msg in errs[:4]:
+            self.err(f"{name}: {msg[:200]}")
 
     def c_bench(self, frames="90", scenario="gunduz"):
         from .benchmark import SCENARIOS, Benchmark, format_report, system_info

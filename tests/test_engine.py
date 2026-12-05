@@ -3,6 +3,7 @@
 import math
 import os
 import sys
+import time
 import unittest
 
 import numpy as np
@@ -805,6 +806,45 @@ class MarsViewTest(unittest.TestCase):
         self.assertLess(float((d.max(-1) > 24).mean()), 0.002)    # ayıklama görüntüyü değiştirmez
         oc.begin(p + 100.0)                                       # ışınlanma: geçmiş silinir
         self.assertTrue(all(e.visible for e in oc.entries.values()))
+
+    def test_shader_hot_reload(self):
+        import importlib.util
+        import textwrap
+        from aetherx.engine.hotreload import ShaderReloader
+        from aetherx.engine.program import ProgramCache
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "hr_mod.py")
+        body = 'VS = """\nin vec2 in_pos;\nvoid main() { gl_Position = vec4(in_pos, 0.0, 1.0); }\n"""\n' \
+               'FS = """\nout vec4 f_color;\nuniform float u_a;\nvoid main() { f_color = vec4(u_a); }\n"""\n'
+        with open(path, "w") as f:
+            f.write(body)
+        name = "aetherx.engine._hr_test_mod"
+        spec = importlib.util.spec_from_file_location(name, path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        self.addCleanup(sys.modules.pop, name, None)
+        spec.loader.exec_module(mod)
+        pc = ProgramCache(self.ctx)
+        self.addCleanup(pc.release)
+        p = pc.get("hr", mod.VS, mod.FS)
+        self.assertTrue(p.has("u_a"))
+        rl = ShaderReloader(pc, [name])
+        self.assertEqual(rl.changed(), [])
+        with open(path, "w") as f:
+            f.write(body.replace("uniform float u_a;", "uniform float u_a;\nuniform float u_b;").replace("vec4(u_a)", "vec4(u_a + u_b)"))
+        os.utime(path, (time.time() + 5, time.time() + 5))
+        self.assertEqual(rl.changed(), [name])
+        done, errs, _dt = rl.reload()
+        self.assertEqual((done, errs), (1, []))
+        self.assertTrue(p.has("u_b"))                            # aynı Program nesnesi, yeni GL programı
+        self.assertEqual(p.version, 2)
+        with open(path, "w") as f:                               # bozuk GLSL: eski program çalışmaya devam eder
+            f.write(body.replace("vec4(u_a)", "vec4(u_a +)"))
+        os.utime(path, (time.time() + 10, time.time() + 10))
+        done, errs, _dt = rl.reload()
+        self.assertEqual(done, 0)
+        self.assertEqual(len(errs), 1)
+        self.assertTrue(p.has("u_b"))
 
     def test_pick_and_export(self):
         from aetherx.engine.console import Console

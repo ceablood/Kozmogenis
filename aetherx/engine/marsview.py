@@ -203,6 +203,9 @@ class MarsView:
 
     # ------------------------------------------------------------ eşitleme
     def sync(self, dt):
+        rl = getattr(self, "reloader", None)
+        if rl is not None:                                   # konsol `reload auto`: kaydedilen gölgelendirici yenilenir
+            rl.poll(dt)
         ex, w = self.ex, self.world
         hour = ex.hour() if self.hour_override is None else self.hour_override
         self.r.env.sol = ex.sol() if hasattr(ex, "sol") else None

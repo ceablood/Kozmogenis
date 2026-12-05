@@ -60,22 +60,41 @@ class Program:
     def __init__(self, ctx, name, vs, fs, gs=None, defines=None):
         self.name = name
         self.ctx = ctx
+        self.sources = (vs, fs, gs)              # sıcak yeniden yükleme (hotreload.py) için ana metinler
+        self.defines = dict(defines or {})
+        self.retired = []                        # eski GL programları: kimlikleri VAO önbelleklerinde yeniden
+        self.prog = self._compile(vs, fs, gs)    # kullanılmasın diye hemen serbest bırakılmaz
+        self.members = set(self.prog)
+        self.version = 1
+
+    def _compile(self, vs, fs, gs):
         srcs = {}
         origins = {}
         for kind, src in (("vertex_shader", vs), ("fragment_shader", fs), ("geometry_shader", gs)):
             if src:
-                s, o = preprocess(src, defines)
+                s, o = preprocess(src, self.defines)
                 srcs[kind], origins[kind] = s, o
         try:
-            self.prog = ctx.program(**srcs)
+            return self.ctx.program(**srcs)
         except Exception as ex:
             msg = str(ex)
             for kind, o in origins.items():
                 if kind.split("_")[0] in msg.lower():
                     msg = _explain(msg, o)
-            log.error("gpu.shader", f"{name} derlenemedi: {msg[:1500]}")
-            raise RuntimeError(f"gölgelendirici '{name}' derlenemedi: {msg[:400]}") from ex
-        self.members = set(self.prog)
+            log.error("gpu.shader", f"{self.name} derlenemedi: {msg[:1500]}")
+            raise RuntimeError(f"gölgelendirici '{self.name}' derlenemedi: {msg[:400]}") from ex
+
+    def recompile(self, vs=None, fs=None, gs=None):
+        """Yeni kaynakla derler; başarısızsa eski program çalışmaya devam eder ve hata yükseltilir."""
+        v0, f0, g0 = self.sources
+        vs, fs, gs = vs or v0, fs or f0, gs if gs is not None else g0
+        new = self._compile(vs, fs, gs)
+        self.retired.append(self.prog)
+        self.prog = new
+        self.members = set(new)
+        self.sources = (vs, fs, gs)
+        self.version += 1
+        return self
 
     def has(self, key):
         return key in self.members
@@ -107,10 +126,12 @@ class Program:
             self.set(k, v)
 
     def release(self):
-        try:
-            self.prog.release()
-        except Exception:
-            pass
+        for p in [self.prog] + self.retired:
+            try:
+                p.release()
+            except Exception:
+                pass
+        self.retired = []
 
 
 class ProgramCache:
