@@ -83,6 +83,8 @@ class MarsView:
         self._devil_t = 30.0
         self._track_t = 0.0
         self._prev_hour = None
+        from .frost import FrostModel
+        self.frost = FrostModel(self.r.thermal) if quality != "low" else None
         self._left_foot = False
         self._wheel_prev = None
         from .props import Props
@@ -344,7 +346,12 @@ class MarsView:
                            self.particles, self.terrain)
         if wt is not None:
             self.particles.wind = wt.wind_vec() * 0.35          # ince atmosfer: parçacığa etkisi düşük
-            self.terrain.frost = wt.frost
+            fm = self.frost
+            if fm is not None and self.r.env.sol is not None:      # fiziksel kırağı (frost.py): yüzey T < kırağı noktası
+                fm.update(gh, self.r.env.sol, hour_now, wt.tau(), self.r.env.clock)
+                self.terrain.frost = fm.coverage()
+            else:
+                self.terrain.frost = wt.frost
             if wt.dust > 0.45:                                 # fırtınada esen toz perdesi
                 k = (wt.dust - 0.45) * 2.0
                 n = int(6 * k * self.particles.k) + 1

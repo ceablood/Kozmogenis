@@ -60,7 +60,7 @@ uniform vec4 u_hm;
 uniform sampler2D u_a0; uniform sampler2D u_n0; uniform sampler2D u_o0;   // regolit
 uniform sampler2D u_a1; uniform sampler2D u_n1; uniform sampler2D u_o1;   // bazalt kaya
 uniform float u_detail;
-uniform float u_frost;         // sabah kırağısı (Viking 2 gözlemi): düz ve gölgeli yüzeylerde ince, lekeli beyazlık
+uniform vec2 u_frost;          // kırağı örtüsü (güneşli, gölgeli) — frost.py fiziksel modeli; düz yüzeyde ince, lekeli
 uniform sampler2D u_tracks;     // ayrıntılı iz penceresi (tracks.py): r çöküntü (0,5 = düz), g bozulma
 uniform vec4 u_tr;              // x0, z0, 1/genişlik, açık
 
@@ -124,10 +124,6 @@ void main() {
             albedo *= 1.0 - 0.16 * tdirt;
         }
     }
-    if (u_frost > 0.01) {
-        float fr = u_frost * saturate(N0.y * 3.0 - 2.0) * smoothstep(0.45, 0.75, fbm(v_wpos.xz * 0.35 + 9.0, 4));
-        albedo = mix(albedo, vec3(0.80, 0.80, 0.84), fr * 0.55);
-    }
     float ao = mix(o0.r, o1.r, rock);
     float rough = mix(0.95, 0.88, rock);
     // ayrıntı normali (yalnız yakında)
@@ -149,6 +145,15 @@ void main() {
     float NoL = dot(N, L);
     float sh = shadow_factor(v_wpos, N0, v_vdepth, saturate(dot(N0, L)));
     if (u_thermal > 0.5) { f_color = vec4(srgb_to_linear(thermal_terrain(N, L, sh)), 1.0); return; }
+    if (max(u_frost.x, u_frost.y) > 0.01) {
+        // gölgede kalan yüzey daha soğuk: örtü gölge çarpanıyla (güneşli ↔ gölgeli) karışır; ince buz düz ve
+        // kaya dibi gibi korunaklı yerlerde birikir (gürültü maskesi), dik yamaçta tutunmaz
+        float cov = mix(u_frost.y, u_frost.x, sh);
+        float mask = smoothstep(0.55 - 0.45 * cov, 0.75 - 0.3 * cov, fbm(v_wpos.xz * 0.35 + 9.0, 4) + 0.15 * (1.0 - ao));
+        float fr = cov * saturate(N0.y * 3.0 - 2.0) * mask;
+        albedo = mix(albedo, vec3(0.80, 0.80, 0.84), fr * 0.6);
+        rough = mix(rough, 0.55, fr * 0.5);           // buz kristalleri: biraz parlak
+    }
     vec3 col = brdf_direct(N, V, L, albedo, rough, 0.0, u_sun_color * sh);
     col += ambient_light(N, V, albedo, rough, 0.0, ao, u_sky_up, u_sky_down);
     col += local_lights(v_wpos, N, V, albedo, rough, 0.0);

@@ -21,7 +21,8 @@ Komutlar:
   tp x z                oyuncuyu ışınla (yalnız boş zemine)
   cache [clear]         disk önbelleği durumu / temizle
   lights                bu karedeki yerel ışıklar
-  shot                  ekran görüntüsünü kaydet
+  shot [hdr]            ekran görüntüsünü kaydet; hdr = doğrusal ışınım (.hdr, ton eşlemesiz)
+  pano [genişlik]       360° eşdikdörtgen panorama (6 küp yüzü → .hdr + .png)
   mars                  Mars24: Ls, mevsim, güneş-altı enlemi, ışınım, güneşin yeri
   pick [x y]            ekrandaki nesneyi seç (GPU kimlik tamponu); varsayılan ekran ortası
   export [dosya] [m]    sahneyi glTF 2.0 (.glb) olarak dışa aktar; m = oyuncu çevresi yarıçapı
@@ -71,7 +72,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "clear"):
+                     "pano", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -362,7 +363,11 @@ class Console:
         if wt is None:
             return self.err("hava modülü yok")
         if state is None:
-            return self.out(f"hava {wt.state} · τ {wt.tau():.2f} · rüzgâr {wt.wind_speed:.1f} m/s · kırağı {wt.frost:.2f}")
+            self.out(f"hava {wt.state} · τ {wt.tau():.2f} · rüzgâr {wt.wind_speed:.1f} m/s · kırağı {wt.frost:.2f}")
+            fm = getattr(self.view, "frost", None) if self.view is not None else None
+            if fm is not None and self.view.r.env.sol is not None:
+                self.out(fm.describe(), "info")
+            return True
         if state == "auto":
             wt.forced = None
             return self.out("hava kendi döngüsüne bırakıldı")
@@ -426,11 +431,28 @@ class Console:
         for d, p, c, r in ls[:16]:
             self.out(f"  ({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f})  yarıçap {r:.0f} m  şiddet {max(c):.1f}  kameraya {d:.0f} m")
 
-    def c_shot(self):
+    def c_shot(self, kind=None):
         v = self._need_view()
         from ..config import SAVE_DIR
-        p = v.save_photo(str(SAVE_DIR / "fotograflar"))
+        folder = str(SAVE_DIR / "fotograflar")
+        if kind == "hdr":                               # doğrusal ışınım, ton eşlemesiz (Radiance RGBE)
+            from .panorama import capture_hdr
+            p = capture_hdr(v, folder)
+        else:
+            p = v.save_photo(folder)
         self.out(f"kaydedildi: {os.path.basename(p)}" if p else "kaydedilemedi")
+
+    def c_pano(self, width="2048"):
+        from .panorama import capture_panorama
+        v = self._need_view()
+        try:
+            w = max(256, min(8192, int(width)))
+        except ValueError:
+            return self.err("kullanım: pano [genişlik]")
+        from ..config import SAVE_DIR
+        hdr, png, dt = capture_panorama(v, str(SAVE_DIR / "fotograflar"), w)
+        self.out(f"360° panorama {w}×{w // 2}: {os.path.basename(hdr)}" + (f" + {os.path.basename(png)}" if png else "")
+                 + f" · {dt:.1f} sn")
 
     def c_clear(self):
         self.lines = []

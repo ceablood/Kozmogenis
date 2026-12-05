@@ -227,7 +227,8 @@ class Terrain:
         for k, name in enumerate(("u_a0", "u_n0", "u_o0", "u_a1", "u_n1", "u_o1")):
             p.set(name, 12 + k)
         p.set("u_detail", self.detail)
-        p.set("u_frost", float(self.frost))
+        fr = self.frost if isinstance(self.frost, tuple) else (float(self.frost), float(self.frost))
+        p.set("u_frost", (float(fr[0]), float(fr[1])))
         if self.tracks is not None and self.tracks.tex is not None:
             self.tracks.tex.use(8)                       # 16 birimli GPU sınırı içinde (7 gölge, 9 ortam)
             p.set("u_tracks", 8)

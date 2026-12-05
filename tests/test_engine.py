@@ -479,6 +479,61 @@ class AstroTest(unittest.TestCase):
         self.assertTrue(np.all(P[:, 3] <= 2.0 + 1e-6))            # parlama eşiğinin altında
 
 
+class PanoramaTest(unittest.TestCase):
+    def test_rgbe_roundtrip(self):
+        from aetherx.engine.panorama import read_hdr, write_hdr
+        rng = np.random.default_rng(3)
+        img = (rng.random((7, 11, 3)) ** 3 * 50).astype(np.float32)
+        img[0, 0] = 0.0
+        p = os.path.join(tempfile.mkdtemp(), "t.hdr")
+        write_hdr(p, img)
+        back = read_hdr(p)
+        self.assertEqual(back.shape, img.shape)
+        rel = np.abs(back - img) / np.maximum(img.max(axis=-1, keepdims=True), 1e-6)
+        self.assertLess(float(rel.max()), 1.0 / 128)              # RGBE: 8 bit mantis, ortak üs
+        self.assertEqual(float(back[0, 0].max()), 0.0)
+
+    def test_cube_to_equirect(self):
+        from aetherx.engine.panorama import FACES, equirect_dirs, sample_cube
+        n = 64
+        g = (np.arange(n) + 0.5) / n * 2 - 1
+        xs, ys = np.meshgrid(g, -g)                                # satır 0 = üst (y = +1)
+        faces = []
+        for fwd, up in FACES:
+            f, u = np.array(fwd, np.float32), np.array(up, np.float32)
+            r = np.cross(f, u)
+            d = f + xs[..., None] * r + ys[..., None] * u
+            d /= np.linalg.norm(d, axis=-1, keepdims=True)
+            faces.append((d * 0.5 + 0.5).astype(np.float32))      # yön → renk
+        dirs = equirect_dirs(128, 64)
+        got = sample_cube(faces, dirs)
+        err = np.abs(got - (dirs * 0.5 + 0.5))
+        self.assertLess(float(err.max()), 0.05)                   # dikişsiz: yüz sınırlarında da doğru yön
+        self.assertLess(float(err.mean()), 0.01)
+
+
+class FrostTest(unittest.TestCase):
+    def test_saturation_and_frost_points(self):
+        from aetherx.engine.frost import co2_frost_point, frost_point, p_ice
+        self.assertAlmostEqual(p_ice(273.15), 611.15, delta=1.0)      # üçlü nokta civarı (Murphy & Koop)
+        self.assertAlmostEqual(co2_frost_point(610.0), 148.0, delta=1.0)
+        tf = frost_point(0.1)
+        self.assertAlmostEqual(p_ice(tf), 0.1, delta=1e-4)
+        self.assertTrue(190 < tf < 200)                                # Mars kırağı noktası ~ −75 °C
+
+    def test_diurnal_frost_cycle(self):
+        from aetherx.engine.frost import simulate_night
+        from aetherx.engine.thermal import ThermalView
+        th = ThermalView()
+        m, out = simulate_night(th, 150, 0.5)
+        at = {round(h, 2): (cs, ch) for h, cs, ch, _T in out}
+        self.assertGreater(at[6.0][0], 0.2)                            # şafakta kırağı var
+        self.assertEqual(at[15.0][0], 0.0)                             # öğleden sonra yok
+        self.assertLess(at[10.0][0], 0.05)                             # güneşte gün doğumundan sonra kalkar
+        self.assertGreater(at[9.0][1], at[9.0][0])                     # gölgede daha uzun kalır
+        self.assertLess(at[6.0][0], 0.95)                              # ince ve lekeli (tam örtü değil)
+
+
 class IKTest(unittest.TestCase):
     def test_two_bone_roundtrip(self):
         from aetherx.engine.ik import fk_ankle, two_bone
@@ -761,6 +816,15 @@ class MarsViewTest(unittest.TestCase):
             self.assertTrue(c.submit("sky dünya"))
             self.assertTrue(any("ışık gecikmesi" in ln for ln, _k in c.lines[-3:]))
             self.assertTrue(c.submit("sky"))
+            from aetherx.engine.panorama import capture_panorama, read_hdr
+            hp, pp, _dt = capture_panorama(self.v, tempfile.mkdtemp(), 256)
+            pano = read_hdr(hp)
+            self.assertEqual(pano.shape, (128, 256, 3))
+            self.assertFalse(np.isnan(pano).any())
+            self.assertGreater(float(pano.mean()), 0.0)
+            self.v.render(self.fb, (320, 180))                    # yakalamadan sonra normal kare (boyut geri)
+            rs = self.v.r.render_scale
+            self.assertEqual(self.v.r.size, (max(8, int(320 * rs)), max(8, int(180 * rs))))   # ölçek geri yüklendi
         finally:
             del self.ex.sol
             self.v.r.env.sol = None
