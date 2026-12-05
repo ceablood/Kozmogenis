@@ -763,6 +763,28 @@ class MarsViewTest(unittest.TestCase):
         self.assertGreater(float(px[..., :3].mean()), 0.0)     # içe saçılma var
         self.assertTrue(((px[..., 3] > 0.0) & (px[..., 3] <= 1.0)).all())   # geçirgenlik 0..1
 
+    def test_occlusion_culling_is_invisible(self):
+        from aetherx.engine.occlusion import OcclusionCuller
+        v = self.v
+        v.r.occlusion = oc = OcclusionCuller(self.ctx, v.res)
+        self.addCleanup(lambda: (oc.release(), setattr(v.r, "occlusion", None)))
+        self.ex._hour = 11.0
+        v.sync(1 / 30)
+        p = np.array((3.0, float(v.terrain.height(3.0, 9.0)) + 1.6, 9.0), np.float32)
+        imgs = []
+        for on in (True, True, False):                       # 1: sorgular kurulur, 2: sonuçlar kullanılır, 3: kapalı
+            oc.enabled = on
+            v.cam.pos, v.cam.target = p, p + np.array((1.0, -0.1, 0.2), np.float32) * 10
+            v.r.render(v.scene, v.cam, self.fb, (320, 180))
+            imgs.append(np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3].astype(int))
+            if on:
+                st = dict(oc.stats)
+        self.assertGreater(st["queries"], 0)
+        d = np.abs(imgs[1] - imgs[2])
+        self.assertLess(float((d.max(-1) > 24).mean()), 0.002)    # ayıklama görüntüyü değiştirmez
+        oc.begin(p + 100.0)                                       # ışınlanma: geçmiş silinir
+        self.assertTrue(all(e.visible for e in oc.entries.values()))
+
     def test_pick_and_export(self):
         from aetherx.engine.console import Console
         from aetherx.engine.gltf import read_glb

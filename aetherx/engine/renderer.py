@@ -78,6 +78,8 @@ class Renderer:
         from .volumetric import VolumetricLight
         self.volume = VolumetricLight(ctx, res, self.quad)
         self.volume.enabled = quality in ("high", "ultra")
+        from .occlusion import OcclusionCuller
+        self.occlusion = OcclusionCuller(ctx, res) if quality != "low" else None
         self.volume.steps = 32 if quality == "ultra" else 24
         self.shadows = CascadedShadows(ctx, res, quality)
         self.post = PostFX(ctx, res, self.quad, quality)
@@ -263,6 +265,11 @@ class Renderer:
         p = self.p_std
         self.prepare_program(p, lights)
         cur = None
+        occ = self.occlusion
+        candidates = opaque
+        if occ is not None and indoor is None:
+            occ.begin(cam.pos)
+            opaque = occ.filter(opaque, cam.pos)
         for it in opaque:
             if it.material is not cur:
                 cur = it.material
@@ -290,6 +297,8 @@ class Renderer:
                 mesh.draw(pi, instanced=True)
                 dc += 1
                 tris += mesh.n_idx // 3 * len(mats)
+        if occ is not None and indoor is None:              # bir sonraki kare için sınır kutusu sorguları
+            occ.issue(candidates, self._frame["u_view_proj"], cam.pos, self.fbo)
         if indoor is None:
             self.sky.draw(self, env)
             if not thermal:

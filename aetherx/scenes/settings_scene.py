@@ -194,6 +194,8 @@ class SettingsScene(Scene):
                     SET.get("gpu_flare"), lambda v: (SET.set("gpu_flare", v), self.changed()))
         self.toggle("Hareket bulanıklığı", "Hızlı kamera dönüşlerinde film kamerası bulanıklığı (180° deklanşör).",
                     SET.get("gpu_mblur"), lambda v: (SET.set("gpu_mblur", v), self.changed()))
+        self.toggle("Örtülme ayıklaması", "Binaların arkasında kalan nesneleri çizme (donanım sorgusu; bir kare "
+                    "gecikmeli).", SET.get("gpu_occlusion"), lambda v: (SET.set("gpu_occlusion", v), self.changed()))
         self.toggle("Hacimsel ışık", "Tozlu havada güneş hüzmeleri ve yapıların gölge perdeleri (yüksek/ultra).",
                     SET.get("gpu_volume"), lambda v: (SET.set("gpu_volume", v), self.changed()))
         self.toggle("Zamansal kenar yumuşatma (TAA)", "Kareler arası birikimle daha pürüzsüz kenarlar; hareketli nesnelerde "

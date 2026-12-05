@@ -37,7 +37,8 @@ import math
 import os
 
 GFX_KEYS = ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
-            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa", "gpu_volume")
+            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa", "gpu_volume",
+            "gpu_occlusion")
 VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare", "vol", "thermal")
 WEATHER = ("clear", "hazy", "regional", "global", "auto")
 
@@ -186,6 +187,10 @@ class Console:
             self.out(f"göz uyumu ×{k:.2f} ({math.log2(max(k, 1e-6)):+.2f} EV) · ortalama parlaklık {avg:.3f} · hedef ×{tgt:.2f}")
         self.out(f"mercek parlaması {'açık' if v.r.post.flare.enabled else 'kapalı'} · hareket bulanıklığı "
                  f"{'açık' if v.r.post.mblur.enabled else 'kapalı'}")
+        oc = v.r.occlusion
+        if oc is not None and oc.enabled:
+            s = oc.stats
+            self.out(f"örtülme: {s['tested']} sınandı · {s['skipped']} çizilmedi (arkada) · {s['queries']} sorgu")
         ts = getattr(v.terrain, "stats", {})
         if ts:
             self.out(f"arazi yamaları {ts.get('patches', 0)} · parçacık çarpanı {v.particles.k:.2f}")
