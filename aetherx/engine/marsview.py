@@ -51,6 +51,7 @@ class MarsView:
         from .meteors import Meteors
         self.meteors = Meteors(ctx, self.res)
         self.meteors.on_bolide = lambda v: events.emit("sky.bolide", speed=round(v, 1))
+        self._transit_prev = 0.0
         self.r.extras += [self.terrain, self.particles, self.meteors]
         self.cam = Camera(fov=58.0, near=0.12, far=1500.0)
         self.icam = Camera(fov=70.0, near=0.05, far=60.0)
@@ -187,6 +188,11 @@ class MarsView:
         hour = ex.hour() if self.hour_override is None else self.hour_override
         self.r.env.sol = ex.sol() if hasattr(ex, "sol") else None
         self.r.env.update(hour, getattr(ex, "dust_level", 0.12), dt)
+        loss = self.r.env.sun_loss                       # Phobos/Deimos Güneş geçişi başladı mı
+        if loss > 0.0 and self._transit_prev <= 0.0:
+            who = max(self.r.env.moons.state.values(), key=lambda m: m.transit)
+            events.emit("sky.transit", moon=who.name, cover=round(loss, 3))
+        self._transit_prev = loss
         # kamera: fotoğraf kipi > tanıtım uçuşu > oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
         if self.photo.active:
             if self.photo.hour is not None:

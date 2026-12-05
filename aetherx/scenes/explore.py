@@ -174,6 +174,7 @@ class ExploreScene(Scene):
                 tr("Yörüngeye ulaştık. Harika bir uçuştu!")))),
             ("weather.changed", events.on("weather.changed", self._on_weather)),
             ("sky.bolide", events.on("sky.bolide", self._on_bolide)),
+            ("sky.transit", events.on("sky.transit", self._on_transit)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -211,6 +212,12 @@ class ExploreScene(Scene):
     def _on_bolide(self, ev):
         """GPU gökyüzünde parlak bir bolid görüldü (hız: NASA CNEOS kayıtlarından Mars'a çevrilmiş)."""
         txt = tr("Gökyüzünde parlak bir bolid! Mars'a giriş hızı yaklaşık {0} km/s.").format(i18n.num(ev["speed"], 1))
+        self.app.toast(txt, "gold", "star")
+
+    def _on_transit(self, ev):
+        """Phobos ya da Deimos Güneş'in önünden geçiyor (moons.py, gerçek yörünge geometrisi)."""
+        name = "Phobos" if ev["moon"] == "phobos" else "Deimos"
+        txt = tr("{0} Güneş'in önünden geçiyor: güneş ışığı yüzde {1} azaldı.").format(name, i18n.num(ev["cover"] * 100, 0))
         self.app.toast(txt, "gold", "star")
 
     def exit(self):

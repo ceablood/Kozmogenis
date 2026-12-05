@@ -291,6 +291,48 @@ class Mars24Test(unittest.TestCase):
         self.assertGreater(storms(1.0), storms(0.0) * 2)
 
 
+class MoonsTest(unittest.TestCase):
+    def test_overlap(self):
+        from aetherx.engine.moons import disc_overlap
+        self.assertEqual(disc_overlap(1, 1, 3), 0.0)
+        self.assertAlmostEqual(disc_overlap(1, 0.5, 0.1), math.pi * 0.25)
+        self.assertAlmostEqual(disc_overlap(1, 1, 0.0), math.pi)
+        half = disc_overlap(1, 1, 1.0)                      # bilinen değer: 2π/3 − √3/2
+        self.assertAlmostEqual(half, 2 * math.pi / 3 - math.sqrt(3) / 2, places=6)
+
+    def test_phobos_rises_west(self):
+        from aetherx.engine.moons import MoonSky
+        ms = MoonSky()
+        seen = []
+        prev = None
+        for i in range(0, 24 * 40):
+            h = i / 40.0
+            st = ms.update(0, h).state["phobos"]
+            if prev is not None and prev < 0 <= st.alt:
+                seen.append(("rise", st.az))
+            if prev is not None and prev >= 0 > st.alt:
+                seen.append(("set", st.az))
+            prev = st.alt
+        rises = [az for k, az in seen if k == "rise"]
+        sets = [az for k, az in seen if k == "set"]
+        self.assertTrue(rises and sets)
+        self.assertTrue(all(180 < az < 360 for az in rises))     # batıdan doğar
+        self.assertTrue(all(0 < az < 180 for az in sets))        # doğuda batar
+        st = ms.update(0, 4.5).state["phobos"]
+        self.assertTrue(0.15 < math.degrees(st.radius) * 2 < 0.25)  # tepe noktasına yakın ~0,2°
+
+    def test_transit_search(self):
+        from aetherx.engine.mars24 import MarsClock
+        from aetherx.engine.moons import MoonSky
+        ms = MoonSky()
+        r = ms.next_transit(300, 0.0, MarsClock(), "phobos", sols=120)
+        self.assertIsNotNone(r)
+        sol, lt, dur, fr = r
+        self.assertTrue(6.0 < lt < 18.0)                        # gündüz
+        self.assertTrue(8.0 <= dur <= 60.0)                      # gerçek geçişler ~30–40 sn
+        self.assertTrue(0.0 < fr < 0.45)                         # Phobos Güneş'i tam örtmez
+
+
 class MarsViewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -427,6 +469,9 @@ class MarsViewTest(unittest.TestCase):
         self.assertIsNone(self.v.hour_override)
         self.assertFalse(c.submit("yok_boyle"))
         self.assertTrue(c.submit("stats"))
+        self.assertTrue(c.submit("mars"))
+        self.assertTrue(c.submit("moons"))
+        self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
         c.text = "wea"
         c.complete()
         self.assertEqual(c.text, "weather ")

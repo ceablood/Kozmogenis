@@ -23,6 +23,7 @@ Komutlar:
   lights                bu karedeki yerel ışıklar
   shot                  ekran görüntüsünü kaydet
   mars                  Mars24: Ls, mevsim, güneş-altı enlemi, ışınım, güneşin yeri
+  moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
   clear                 konsolu temizle
 """
 import math
@@ -64,7 +65,7 @@ class Console:
         self.scroll = 0
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
-                     "tp", "cache", "lights", "shot", "mars", "clear"):
+                     "tp", "cache", "lights", "shot", "mars", "moons", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -239,6 +240,26 @@ class Console:
         self.out(f"sol {sol} · LTST {env.hour:05.2f} · {c.season()}")
         self.out(f"δs {c.dec:+.2f}° · r {c.r_au:.3f} AB · ışınım {c.irradiance():.0f} W/m² · EOT {c.eot * 4:+.1f} dk")
         self.out(f"güneş: yükseklik {alt:+.1f}° · azimut {az:.1f}° · toz mevsimi {c.dust_season():.2f}")
+
+    def c_moons(self, arg=None):
+        v = self._need_view()
+        env = v.r.env
+        for st in env.moons.state.values():
+            state = "Mars gölgesinde" if st.lit < 0.5 else ("ufkun altında" if st.alt < 0 else "görünür")
+            self.out(f"{st.name.capitalize():7s} yükseklik {st.alt:+6.1f}° · azimut {st.az:5.1f}° · "
+                     f"çap {math.degrees(st.radius) * 2:.3f}° · evre %{st.phase * 100:.0f} · {state}")
+        if env.sun_loss > 0:
+            self.out(f"GÜNEŞ GEÇİŞİ sürüyor: ışık %{env.sun_loss * 100:.1f} azaldı", "info")
+        if arg == "next":
+            sol = env.sol if env.sol is not None else 0
+            for name in ("phobos", "deimos"):
+                r = env.moons.next_transit(sol, env.hour, env.clock, name, sols=669)
+                if r is None:
+                    self.out(f"{name.capitalize()}: bir Mars yılı içinde bu enlemden geçiş yok")
+                else:
+                    s, lt, dur, fr = r
+                    self.out(f"{name.capitalize()}: sol {s}, yerel saat {int(lt):02d}:{int(lt % 1 * 60):02d} · "
+                             f"~{dur:.0f} sn · en çok %{fr * 100:.0f} örtme")
 
     def c_weather(self, state=None):
         wt = getattr(self.ex, "weather", None)

@@ -6,7 +6,8 @@ yönleri — hepsi oyun saatinden hesaplanır. Sky: tam ekran gökyüzü program
 Gerçek değerler:
   * Mars günü (sol) 24 sa 39 dk 35 sn; oyun saati 24 saatlik gösterir, gün döngüsü buna göre ölçeklenir.
   * Güneş ışınımı Mars yörüngesinde ~590 W/m² (Dünya ~1361): sahne ışık şiddeti bu oranla ölçeklenir.
-  * Phobos 7 sa 39 dk'da bir dolanır, batıdan doğar; Deimos 30 sa 18 dk (NASA).
+  * Phobos 7 sa 39 dk'da bir dolanır, batıdan doğar; Deimos 30 sa 18 dk (NASA) — konum, evre, Mars gölgesi ve
+    Güneş geçişleri moons.py'de gerçek yörünge geometrisiyle hesaplanır.
   * Güneş Mars'tan ~0,35° açısal çapta görünür.
 """
 import math
@@ -37,6 +38,10 @@ class Environment:
         from .mars24 import MarsClock
         self.clock = MarsClock()
         self.irradiance = 590.0
+        from .moons import MoonSky
+        self.moons = MoonSky(self.clock.lat)
+        self.sun_loss = 0.0                  # Phobos/Deimos Güneş geçişinin kestiği oran
+
     def update(self, hour, dust=None, dt=0.0):
         self.hour = hour % 24.0
         self.time += dt
@@ -46,9 +51,12 @@ class Environment:
             c = self.clock.at(self.sol, self.hour)
             s = M.normalize(np.array(c.sun_vector(self.hour), F32))
             self.irradiance = c.irradiance()
+            self.moons.update(self.sol, self.hour, c.dec, c.r_au)
         else:
             s = M.sun_direction(self.hour, 18.0, 0.0)
             self.irradiance = 590.0
+            self.moons.update(0, self.hour, 0.0, 1.52)
+        self.sun_loss = self.moons.sun_loss
         self.sun_dir = s
         elev = float(s[1])
         self.day = M.smoothstep(-0.12, 0.18, elev)
@@ -56,15 +64,13 @@ class Environment:
         base = 3.4 * (self.irradiance / 590.0)                      # ~3,4 birim öğle; günberide ~%21 fazla
         trans = math.exp(-(0.35 + 1.6 * self.dust) / max(0.05, elev + 0.08))   # atmosfer geçirgenliği (yol uzunluğu)
         col = np.array((1.0, 0.92 - 0.18 * warm, 0.82 - 0.32 * warm), F32)
-        self.sun_color = col * base * trans * M.smoothstep(-0.05, 0.08, elev)
+        self.sun_color = col * base * trans * M.smoothstep(-0.05, 0.08, elev) * (1.0 - self.sun_loss)
         d = self.day
         self.sky_up = (np.array((0.42, 0.30, 0.22), F32) * (0.15 + 0.85 * d) * (1.0 + self.dust * 0.4)
                        + np.array((0.010, 0.010, 0.018), F32))
         self.sky_down = np.array((0.30, 0.15, 0.08), F32) * (0.1 + 0.6 * d) + np.array((0.004, 0.003, 0.004), F32)
-        for attr, period, tilt in (("phobos", 7.65, 0.95), ("deimos", 30.3, 0.75)):
-            a = -(self.hour / period) * math.tau
-            v = np.array((math.cos(a), max(0.02, math.sin(a) * tilt), 0.35), F32)
-            setattr(self, attr, M.normalize(v))
+        self.phobos = self.moons.state["phobos"].dir
+        self.deimos = self.moons.state["deimos"].dir
         # otomatik pozlama: gece daha uzun pozlama (insan gözü uyumu), gündüz sabit
         self.exposure = 0.95 + 1.6 * (1.0 - d)
 
@@ -77,8 +83,13 @@ class Sky:
     def draw(self, renderer, env):
         p = self.prog
         renderer.set_frame(p)
-        p.set("u_phobos", tuple(env.phobos))
-        p.set("u_deimos", tuple(env.deimos))
+        from .moons import DISPLAY_SCALE, MOONS
+        for k in ("phobos", "deimos"):
+            st = env.moons.state[k]
+            p.set(f"u_{k}", tuple(st.dir))
+            p.set(f"u_{k}_r", float(st.radius * DISPLAY_SCALE))
+            p.set(f"u_{k}_lit", float(st.lit))
+            p.set(f"u_{k}_col", MOONS[k]["color"])
         p.set("u_sun_size", math.radians(0.35 / 2) * 1.8)          # biraz büyütülmüş: ekranda okunur
         ctx = self.ctx
         ctx.depth_func = "<="
