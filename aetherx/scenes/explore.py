@@ -6,6 +6,7 @@ M büyük harita · ESC çık. Dokunmatik: sol altta hareket çubuğu, sağ altt
 Ekranlarda veri türü etiketlenir: GERÇEK VERİ (NASA/TÜBİTAK/TÜİK ya da gerçek fizik), OYUN SİMÜLASYONU, NOVA YORUMU.
 """
 import math
+import os
 import sys
 
 import pygame
@@ -34,6 +35,33 @@ def _clip(text, n):
     cut = text[:n]
     i = max(cut.rfind(". "), cut.rfind("; "))
     return (cut[:i + 1] if i > n // 3 else cut[:cut.rfind(" ")]) + " …"
+
+
+class _WeatherTick:
+    """Hava sistemini oyun saatine bağlar (modül döngüsünde korumalı çalışır)."""
+
+    def __init__(self, scene):
+        self.sc = scene
+        self.last = None
+        self.clock = None
+
+    def update(self, dt):
+        sc = self.sc
+        try:
+            m = sc.game.s["clock"]["minutes"]
+        except Exception:
+            return
+        dh = 0.0 if self.last is None else max(0.0, (m - self.last) / 60.0)
+        self.last = m
+        if dh > 0:                                     # Mars24 toz mevsimi (Ls) fırtına olasılığını ağırlıklandırır
+            try:
+                if self.clock is None:
+                    from ..engine.mars24 import MarsClock
+                    self.clock = MarsClock()
+                sc.weather.season = self.clock.at(sc.sol(), 12.0).dust_season()
+            except Exception:
+                pass
+        sc.weather.update(dh, sc.hour(), dt)
 
 
 def _desc_prev(a):
@@ -95,7 +123,29 @@ class ExploreScene(Scene):
             self._init_modules()
         self.panel = None
         self.rebuild()
+        self._gpu_init()
         events.emit("mars.entered")
+
+    # ------------------------------------------------------------ GPU görünümü
+    def _gpu_init(self):
+        """GPU kipinde Mars sahnesini motorla kurar (bir kez, uygulamada saklanır). Hata: yazılım çiziciye dönüş."""
+        self.gpu = None
+        if getattr(self.app, "gl", None) is None or getattr(self.app, "gpu_failed", False):
+            return
+        try:
+            v = getattr(self.app, "mars_gpu", None)
+            if v is None or v.ex is not self:
+                from ..engine.marsview import MarsView
+                q = i18n.PREFS.get("quality", "high")
+                v = self.app.mars_gpu = MarsView(self.app.gl.ctx, self, q)
+            from .. import settings as SET_
+            v.gfx.get = SET_.get                      # AYARLAR > 3B MOTOR değerleri canlı uygulanır
+            self.gpu = v
+            self.bloom_k = 0.0                        # GPU kendi bloom'unu yapar; işlemci bloom'u kapalı
+        except Exception as ex:
+            log.error("explore.gpu", f"GPU sahnesi kurulamadı, yazılım çizici: {ex}", ex)
+            self.app.gpu_failed = True
+            self.gpu = None
 
     def _init_modules(self):
         """NPC'ler ve görev yöneticisi ayrı modüllerdir; biri hata verirse sahne çalışmaya devam eder."""
@@ -106,6 +156,11 @@ class ExploreScene(Scene):
             self.modules["npcs"] = Colonists(self.world, self.player, self.hour)
         except Exception as ex:
             log.error("mars.npcs", f"başlatılamadı: {ex}", ex)
+        from ..engine.weather import Weather
+        self.weather = Weather(seed=int(self.game.s.get("seed", 17)) % 9973)
+        if isinstance(self.st.get("weather"), dict):
+            self.weather.load(self.st["weather"])
+        self.modules["weather"] = _WeatherTick(self)
         from ..mars.speech import NpcSpeech
         self.speech = self.modules["speech"] = NpcSpeech(self)
         # NOVA görev olaylarını sesli bildirir (seslendirme kapalıysa robot bipleri)
@@ -117,11 +172,18 @@ class ExploreScene(Scene):
                 tr("Yeni görev: {0}.").format(tr(_BY[ev["id"]][1]))))),
             ("rocket.launched", events.on("rocket.launched", lambda ev: self.app.audio.speak(
                 tr("Yörüngeye ulaştık. Harika bir uçuştu!")))),
+            ("weather.changed", events.on("weather.changed", self._on_weather)),
+            ("sky.bolide", events.on("sky.bolide", self._on_bolide)),
+            ("sky.transit", events.on("sky.transit", self._on_transit)),
+            ("sky.devil", events.on("sky.devil", self._on_devil)),
+            ("seismic.quake", events.on("seismic.quake", self._on_quake)),
+            ("radiation.spe", events.on("radiation.spe", self._on_spe)),
+            ("comms.blackout", events.on("comms.blackout", self._on_blackout)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
         rd = self.st.get("rover")
-        self.rover = Rover.from_dict(self.world, rd) if rd else Rover(self.world, 3.0, 9.5, -math.pi / 2)
+        self.rover = Rover.from_dict(self.world, rd) if rd else Rover(self.world, 7.0, 9.5, -math.pi / 2)
         self.modules["rover"] = self.rover
         self.ascent = Ascent()
         old = M.get("missions")
@@ -137,7 +199,63 @@ class ExploreScene(Scene):
         if not self.missions.active() and "m_first_walk" in self.missions.available():
             self.missions.accept("m_first_walk")
 
+    @property
+    def dust_level(self):
+        w = getattr(self, "weather", None)
+        return w.dust if w is not None else 0.12
+
+    def _on_weather(self, ev):
+        msgs = {"regional": "Dikkat: bölgesel toz fırtınası başlıyor. Görüş ve güneş enerjisi düşecek.",
+                "global": "Dikkat: küresel toz fırtınası! Güneş panelleri neredeyse hiç üretmeyecek; dışarıda dikkatli ol.",
+                "hazy": "Hava puslanıyor; rüzgâr artıyor.", "clear": "Toz dağıldı, hava açıldı."}
+        txt = tr(msgs.get(ev["state"], ""))
+        if txt:
+            self.app.toast(txt, "orange" if ev["state"] in ("regional", "global") else "cyan", "warning")
+            self.app.audio.speak(txt)
+
+    def _on_bolide(self, ev):
+        """GPU gökyüzünde parlak bir bolid görüldü (hız: NASA CNEOS kayıtlarından Mars'a çevrilmiş)."""
+        txt = tr("Gökyüzünde parlak bir bolid! Mars'a giriş hızı yaklaşık {0} km/s.").format(i18n.num(ev["speed"], 1))
+        self.app.toast(txt, "gold", "star")
+
+    def _on_devil(self, ev):
+        """Koloniye yakın geçen toz şeytanı (devils.py; Perseverance Jezero'da öğle saatlerinde sık gözledi)."""
+        txt = tr("Toz şeytanı yaklaşık {0} m ötede geçiyor (yükseklik ~{1} m).").format(ev["dist"], ev["height"])
+        self.app.toast(txt, "orange", "warning")
+
+    def _on_blackout(self, ev):
+        """Güneş kavuşumu (comms.py): Güneş–Dünya–Mars açısı 2°'nin altında, Dünya'yla bağlantı kesilir."""
+        if ev["on"]:
+            txt = tr("Güneş kavuşumu başladı: Güneş, Dünya ile Mars arasına girdi. Dünya'yla bağlantı yaklaşık iki hafta kesik.")
+        else:
+            txt = tr("Güneş kavuşumu bitti: Dünya ile bağlantı yeniden kuruldu.")
+        self.app.toast(txt, "gold", "global")
+
+    def _on_spe(self, ev):
+        """Güneş parçacık olayı (radiation.py; Curiosity RAD ölçümlerine dayalı). Habitat dozu ~5 kat azaltır."""
+        txt = tr("Radyasyon uyarısı: güneş parçacık olayı başladı. Habitata girmek dozu azaltır.")
+        self.app.toast(txt, "orange", "warning")
+        self.app.audio.speak(txt)
+
+    def _on_quake(self, ev):
+        """Marsquake (seismic.py; InSight SEIS istatistikleri). Uzak olaylar hissedilmez, yalnız M ≥ 3 bildirilir."""
+        if not ev["felt"] and ev["mag"] < 3.0:
+            return
+        txt = tr("Sismometre: Mw {0} marsquake, {1} km ötede ({2}); S−P farkı {3} sn.").format(
+            i18n.num(ev["mag"], 1), ev["dist"], ev["source"], ev["s_p"])
+        if ev["felt"]:
+            txt += " " + tr("Zemin sarsıldı!")
+        self.app.toast(txt, "orange" if ev["felt"] else "cyan", "warning" if ev["felt"] else "info")
+
+    def _on_transit(self, ev):
+        """Phobos ya da Deimos Güneş'in önünden geçiyor (moons.py, gerçek yörünge geometrisi)."""
+        name = "Phobos" if ev["moon"] == "phobos" else "Deimos"
+        txt = tr("{0} Güneş'in önünden geçiyor: güneş ışığı yüzde {1} azaldı.").format(name, i18n.num(ev["cover"] * 100, 0))
+        self.app.toast(txt, "gold", "star")
+
     def exit(self):
+        if getattr(self, "weather", None) is not None and self.game.s:
+            self.st["weather"] = self.weather.to_dict()
         if getattr(self, "sound", None) is not None:
             self.sound.stop_all()
         for name, fn in getattr(self, "_nova_subs", []):
@@ -171,7 +289,115 @@ class ExploreScene(Scene):
             return 0
 
     # ------------------------------------------------------------ girdi
+    @property
+    def show_topbar(self):
+        g = getattr(self, "gpu", None)
+        return not (g is not None and (g.cinematic or (g.photo.active and g.photo.hide_ui)))
+
+    @show_topbar.setter
+    def show_topbar(self, v):
+        pass
+
+    @property
+    def freeze_game(self):
+        g = getattr(self, "gpu", None)
+        con = getattr(self, "console", None)
+        return bool(g is not None and g.photo.active) or bool(con is not None and con.open)   # konsolda oyun durur
+
+    def _console(self):
+        con = getattr(self, "console", None)
+        if con is None:
+            from ..engine.console import Console
+            from .. import settings as SET_
+            con = self.console = Console(getattr(self, "gpu", None), self, SET_)
+        con.view = getattr(self, "gpu", None)
+        return con
+
+    def _console_event(self, e):
+        """Konsol açıkken bütün klavye girdisi konsola gider."""
+        con = self.console
+        if e.type == pygame.TEXTINPUT:
+            if e.text not in "`\"":
+                con.text += e.text
+            return True
+        if e.type != pygame.KEYDOWN:
+            return e.type in (pygame.KEYUP,)
+        k = e.key
+        if k in (pygame.K_ESCAPE, pygame.K_F10, pygame.K_BACKQUOTE):
+            con.open = False
+        elif k in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            con.submit()
+        elif k == pygame.K_BACKSPACE:
+            con.text = con.text[:-1]
+        elif k == pygame.K_UP:
+            con.history_step(-1)
+        elif k == pygame.K_DOWN:
+            con.history_step(1)
+        elif k == pygame.K_TAB:
+            con.complete()
+        elif k == pygame.K_PAGEUP:
+            con.scroll = min(len(con.lines) - 1, con.scroll + 8)
+        elif k == pygame.K_PAGEDOWN:
+            con.scroll = max(0, con.scroll - 8)
+        return True
+
+    def _photo_key(self, e):
+        g = self.gpu
+        ph = g.photo
+        k = e.key
+        if k in (pygame.K_ESCAPE, pygame.K_p):
+            ph.exit()
+            self.show_topbar = True
+            self.app.toast("Fotoğraf kipi kapandı", "cyan", "check")
+        elif k in (pygame.K_RETURN, pygame.K_F12):
+            from ..config import SAVE_DIR
+            path = g.save_photo(str(SAVE_DIR / "fotograflar"))
+            self.app.toast(tr("Fotoğraf kaydedildi: {0}").format(os.path.basename(path)) if path else tr("Kaydedilemedi"),
+                           "green" if path else "red", "save")
+            self.app.audio.play("pickup", 0.6)
+        elif k == pygame.K_h:
+            ph.hide_ui = not ph.hide_ui
+        elif k == pygame.K_f:
+            g.focus_at_center()
+        elif k == pygame.K_t:
+            ph.hour = ((ph.hour if ph.hour is not None else self.hour()) + 1.0) % 24
+        elif k == pygame.K_m:
+            ph.mastcam = not ph.mastcam
+        elif k in (pygame.K_LEFTBRACKET, pygame.K_MINUS):
+            ph.exposure = max(-3.0, ph.exposure - 0.25)
+        elif k in (pygame.K_RIGHTBRACKET, pygame.K_EQUALS, pygame.K_PLUS):
+            ph.exposure = min(3.0, ph.exposure + 0.25)
+        elif k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+            ph.aperture = {pygame.K_1: 0.0, pygame.K_2: 0.4, pygame.K_3: 1.0, pygame.K_4: 2.2}[k]
+        return True
+
     def handle(self, e):
+        g = getattr(self, "gpu", None)
+        con = getattr(self, "console", None)
+        if con is not None and con.open:
+            return self._console_event(e)
+        if e.type == pygame.KEYDOWN and e.key in (pygame.K_F10, pygame.K_BACKQUOTE) and not (g is not None and g.photo.active):
+            self._console().toggle()
+            return True
+        if g is not None and g.photo.active:
+            if e.type == pygame.KEYDOWN:
+                return self._photo_key(e)
+            if e.type == pygame.MOUSEMOTION and pygame.mouse.get_pressed()[0]:
+                g.photo.look(e.rel[0], e.rel[1])
+                return True
+            if e.type == pygame.MOUSEWHEEL:
+                g.photo.fov = max(15.0, min(90.0, g.photo.fov - e.y * 3))
+                return True
+            return True
+        if g is not None and g.cinematic and e.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+            g.flyover.skip()                              # tanıtım uçuşunu atla
+            return True
+        if g is not None and e.type == pygame.KEYDOWN and e.key == pygame.K_p and not self.panel and self.mode != "rocket":
+            g.photo.enter(g.cam)
+            self.show_topbar = False
+            self.app.toast("Fotoğraf kipi: WASD/QE uç · sürükle bak · F odak · 1-4 diyafram · [ ] pozlama · T saat · "
+                           "H arayüz · M Mastcam · ENTER kaydet · P çık", "cyan", "flask")
+            return True
         if super().handle(e):
             return True
         if e.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
@@ -539,6 +765,17 @@ class ExploreScene(Scene):
         super().update(dt)
         if not self.game.s or self.player is None:
             return
+        g = getattr(self, "gpu", None)
+        if g is not None and (g.photo.active or g.cinematic):
+            if g.photo.active:
+                k = pygame.key.get_pressed()
+                g.photo.move((k[pygame.K_w] - k[pygame.K_s]), (k[pygame.K_d] - k[pygame.K_a]), (k[pygame.K_e] - k[pygame.K_q]), dt,
+                             k[pygame.K_LSHIFT], g.terrain.height)
+            try:
+                g.sync(dt)
+            except Exception as ex:
+                log.error("explore.gpu", f"eşitleme: {ex}", ex)
+            return
         fwd = right = 0.0
         run = False
         if not self.panel:
@@ -576,6 +813,19 @@ class ExploreScene(Scene):
         else:
             self.prompt = None
         self._sound_update(dt)
+        if getattr(self, "gpu", None) is not None:
+            try:
+                self.gpu.sync(dt)
+                pn = self.panel
+                want = pn["obj"]["key"] if pn and pn.get("kind") == "structure" and self.gpu.gfx.value("gpu_interiors") else None
+                cur = self.gpu.interior.key if self.gpu.interior is not None else None
+                if want != cur:
+                    if want is None or not self.gpu.show_interior(want):
+                        self.gpu.hide_interior()
+            except Exception as ex:
+                log.error("explore.gpu", f"eşitleme: {ex}", ex)
+                self.gpu = None
+                self.bloom_k = 0.6
         self._bias_t -= dt
         if self._bias_t <= 0 and self.modules.get("npcs") is not None:
             from ..mars import advisor as AD
@@ -598,8 +848,11 @@ class ExploreScene(Scene):
         if rv is not None and (rv.occupied or abs(rv.v) > 0.1):
             snd.loop("rover", "vehicle", "engine", None if rv.occupied else (rv.x, rv.z), 0.25 + 0.6 * min(1.0, abs(rv.v) / 8))
         a = self.ascent
+        if snd.pad is None:
+            pad = self.world.structure("pad")
+            snd.pad = (pad["x"], pad["z"]) if pad else None
         if a is not None and a.state == "flight" and a.throttle > 0:
-            snd.loop("rocket", "vehicle", "engine", None, 0.9)
+            snd.rocket(a.t, a.h, 0.9)
         col = self.modules.get("npcs")
         if col is not None:
             for n in col.npcs:
@@ -679,6 +932,32 @@ class ExploreScene(Scene):
                 packs.extend(fn())
         return packs
 
+    def _draw_cine_overlay(self, surf):
+        g = self.gpu
+        if g.cinematic:
+            for y0 in (0, H - 70):                              # sinema şeritleri
+                pygame.draw.rect(surf, (0, 0, 0, 255), (0, y0, W, 70))
+            draw_text(surf, "MARS KOLONİSİ", (W // 2, 26), 26, C["text"], bold=True, anchor="center")
+            draw_text(surf, "Herhangi bir tuş: atla", (W - 24, H - 36), 14, C["text_dim"], anchor="midright")
+            return
+        ph = g.photo
+        if ph.mastcam:
+            s_ = H
+            x0 = (W - s_) // 2
+            pygame.draw.rect(surf, (0, 0, 0, 200), (0, 0, x0, H))
+            pygame.draw.rect(surf, (0, 0, 0, 200), (x0 + s_, 0, W - x0 - s_, H))
+        if ph.hide_ui:
+            return
+        lines = [tr("FOTOĞRAF KİPİ"), tr("Görüş açısı {0:.0f}° · pozlama {1:+.2f} EV").format(ph.fov, ph.exposure),
+                 tr("Odak {0:.1f} m · diyafram {1}").format(ph.focus, ["kapalı", "f/8", "f/4", "f/1,8"][
+                     [0.0, 0.4, 1.0, 2.2].index(ph.aperture) if ph.aperture in (0.0, 0.4, 1.0, 2.2) else 0]),
+                 tr("Saat {0:02d}:00").format(int(ph.hour if ph.hour is not None else self.hour()))]
+        r = pygame.Rect(24, 24, 360, 30 + 22 * len(lines))
+        glass_panel(surf, r, C["cyan"], 170, 12)
+        for k, ln in enumerate(lines):
+            draw_text(surf, ln, (r.x + 14, r.y + 12 + k * 22), 15 if k else 17, C["text"] if k else C["cyan"], bold=not k, raw=True)
+        pygame.draw.circle(surf, (255, 255, 255, 160), (W // 2, H // 2), 6, 1)
+
     def ao_items(self):
         """Temas gölgesi alacak hareketli nesneler: (x, z, yarıçap)."""
         out = []
@@ -696,21 +975,62 @@ class ExploreScene(Scene):
             surf.fill((10, 8, 12))
             return
         rect = pygame.Rect(0, 0, W, H)
-        self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
+        if getattr(self, "gpu", None) is not None:
+            try:
+                fb, size = self.app.gl.scene_target()
+                self.gpu.render(fb, size)
+                ft = self.app.clock.get_time()
+                if ft > 0:
+                    self.gpu.gfx.frame(self.gpu, float(ft), ft / 1000.0)   # dinamik çözünürlük (açıksa)
+                if self.gpu.interior is not None:           # iç mekân: dış dünya etiketleri çizilmez
+                    surf.fill((0, 0, 0, 0))
+                    self.draw_widgets(surf)
+                    self._draw_console(surf)
+                    return
+                self.r.last = self.gpu.last                 # HUD etiketleri GPU kamerasıyla hizalı
+                surf.fill((0, 0, 0, 0))                     # 3B görüntü arayüzün altında (bindirme)
+                if self.gpu.photo.active or self.gpu.cinematic:
+                    self._draw_cine_overlay(surf)
+                    return
+            except Exception as ex:
+                log.error("explore.gpu", f"çizim: {ex}", ex)
+                self.gpu = None
+                self.bloom_k = 0.6
+                self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
+        else:
+            self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
         self.draw_hud(surf)
         self.draw_widgets(surf)
+        self._draw_console(surf)
+
+    def _draw_console(self, surf):
+        con = getattr(self, "console", None)
+        g = getattr(self, "gpu", None)
+        prof = g.prof.lines() if g is not None and g.profiling else None
+        from ..ui import font
+        if con is not None and con.open:
+            con.draw(surf, font, prof)
+        elif prof:
+            from ..engine.console import Console
+            Console.draw_overlay(surf, font, prof, TOPBAR_H + 8)
 
     def draw_hud(self, surf):
         # sol üst: başlık + gerçek koşullar
         x, y = 24, TOPBAR_H + 14
-        glass_panel(surf, (x, y, 360, 132), C["orange"], 170, 14)
+        glass_panel(surf, (x, y, 360, 148), C["orange"], 170, 14)
         draw_text(surf, "MARS KOLONİSİ", (x + 16, y + 10), 20, C["text"], bold=True)
         draw_text(surf, tr("Sol {0} · saat {1:02d}:{2:02d}").format(self.sol() + 1, int(self.hour()), int(self.hour() % 1 * 60)),
                   (x + 16, y + 36), 14, C["text_dim"], raw=True)
-        draw_bar(surf, (x + 16, y + 80, 328, 16), self.st["o2"] / 100, C["cyan"] if self.st["o2"] > 20 else C["red"],
+        draw_bar(surf, (x + 16, y + 96, 328, 16), self.st["o2"] / 100, C["cyan"] if self.st["o2"] > 20 else C["red"],
                  label=tr("Kıyafet O₂"), value=f"%{self.st['o2']:.0f}", size=12)
         ns = sum(self.st["samples"].values())
-        draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 104), 13, C["text_dim"], raw=True)
+        draw_text(surf, tr("Numune: {0} · yerçekimi 3,71 m/s² (NASA)").format(ns), (x + 16, y + 120), 13, C["text_dim"], raw=True)
+        wt = getattr(self, "weather", None)
+        if wt is not None:
+            wd = wt.state_dict()
+            col = C["orange"] if wd["state"] in ("regional", "global") else C["text_dim"]
+            draw_text(surf, tr("Hava: {0} · toz τ {1} · rüzgâr {2} m/s").format(tr(wd["name"]), wd["tau"], wd["wind"]),
+                      (x + 16, y + 56), 13, col, raw=True)
         self.draw_missions(surf)
         self.draw_npc_labels(surf)
         self.draw_minimap(surf)
@@ -738,7 +1058,7 @@ class ExploreScene(Scene):
             return
         from ..mars.missions import BY_ID
         act = mm.active()
-        x, y = 24, TOPBAR_H + 160
+        x, y = 24, TOPBAR_H + 176
         h = 40 + sum(22 + 20 * len(BY_ID[m][4]) for m in act[:3]) if act else 64
         glass_panel(surf, (x, y, 360, h), C["gold"], 160, 14)
         draw_text(surf, "GÖREVLER", (x + 16, y + 10), 15, C["gold"], bold=True)

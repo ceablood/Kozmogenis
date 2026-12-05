@@ -73,11 +73,26 @@ class App:
         if hasattr(pygame, "SCALED"):
             flags |= pygame.SCALED | pygame.RESIZABLE
         self.flags = flags
-        try:
+        # GPU motoru (OpenGL): masaüstünde, ayar açıksa; açılamazsa yazılım çiziciye sessizce dönülür
+        self.gl = None
+        i18n.load_prefs()
+        if not headless and not WEB and SET.get("gpu_engine"):
+            from .engine import bridge as _br
+            self.gl = _br.open_window((W, H), TITLE)
+        if self.gl is not None:
+            self.screen = pygame.Surface((W, H), pygame.SRCALPHA)     # 2B arayüz; GPU'da 3B'nin üstüne bindirilir
+            try:                                                      # gezegen küreleri de ekran kartında
+                from .engine.planet import PlanetRenderer
+                from . import space3d as _S3
+                _S3.set_gpu(PlanetRenderer(self.gl.ctx))
+            except Exception as ex:
+                print("[app] GPU gezegen çizici kurulamadı:", ex)
+        else:
+          try:
             self.screen = pygame.display.set_mode((W, H), flags, vsync=1)
-        except TypeError:
+          except TypeError:
             self.screen = pygame.display.set_mode((W, H), flags)
-        except Exception:
+          except Exception:
             self.screen = pygame.display.set_mode((W, H))
         pygame.display.set_caption(TITLE)
         try:
@@ -306,7 +321,7 @@ class App:
         glass_panel(surf, r, C["gold"], 150, 14, glow=False)
         draw_text(surf, fact, (r.centerx, r.y + 16), 17, C["text"], anchor="midtop", max_w=r.w - 40)
         draw_text(surf, "Kaynak: " + src, (r.centerx, r.y + 52), 13, C["gold"], anchor="midtop")
-        pygame.display.flip()
+        self.present()
 
     def draw_captions(self, surf):
         """Erişilebilirlik: sesli olayların altyazıları (Kozmik Ses Motoru)."""
@@ -542,6 +557,8 @@ class App:
             pass
 
     def handle_event(self, e):
+        if self.gl is not None:
+            e = self.gl.map_event(e)                 # pencere pikseli -> mantıksal 1600×900
         if e.type == pygame.QUIT:
             self.running = False
             return
@@ -599,7 +616,7 @@ class App:
         UI.mouse = pygame.mouse.get_pos()
         UI.tooltip = None
         g = self.game
-        if g.s and self.scene_name not in ("intro",):
+        if g.s and self.scene_name not in ("intro",) and not getattr(self.scene, "freeze_game", False):
             g.update(dt)
             for text, color, icon, sound in g.notes:
                 self.toast(text, color, icon)
@@ -678,6 +695,17 @@ class App:
             except Exception:
                 pass
         draw_cursor(surf, acc)
+        self.present()
+
+    def present(self):
+        """Kareyi ekrana ver: GPU kipinde arayüz dokusu 3B görüntünün üstüne bindirilir."""
+        if self.gl is not None:
+            try:
+                self.gl.present(self.screen)
+                return
+            except Exception as ex:
+                from .core import log
+                log.error("gpu", f"sunum hatası: {ex}", ex)
         pygame.display.flip()
 
     def draw_perf(self, surf):

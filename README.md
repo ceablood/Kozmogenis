@@ -12,6 +12,52 @@ Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 5.0 — Yeni GPU motoru (15.007 satır)
+
+Mars kolonisi artık ekran kartında çizilir: OpenGL 3.3, moderngl. Motorun kodu `aetherx/engine/` klasöründe; 75 dosya,
+15.007 satır. Mimari, modüller, veri kaynakları ve sınırlar: [`docs/MOTOR.md`](docs/MOTOR.md).
+
+**Grafik**
+- **Işık ve malzeme:** fiziksel tabanlı malzemeler (PBR); kademeli gölge haritaları; yöne bağlı ortam ışığı (küresel
+  harmonikler); gökyüzü yansıması.
+- **Son işlem:** SSAO, hacimsel ışık ve güneş hüzmeleri, bloom, mercek parlaması, göz uyumu, ACES ton eşleme, FXAA ya
+  da TAA, hareket bulanıklığı.
+- **Arazi:** 4 kademeli LOD ve 1 km'lik ufuk dağları; ayak ve tekerlek izleri rüzgârla dolar.
+- **Gökyüzü:** gerçek konumlarıyla Phobos, Deimos, gezegenler, Dünya ve parlak yıldızlar; mevsime bağlı su buzu
+  bulutları; toz şeytanları; NASA CNEOS hızlarıyla meteorlar.
+- **Hareket:** yapı iç mekânları; ayak IK'sı (yokuşta ayaklar zemine basar); NPC'ler konuşurken başlarını sana çevirir.
+- **Beyaz dengesi (`wb`):** üç kip var:
+  - doğal Mars ışığı;
+  - "Dünya ışığında" (NASA'nın beyaz dengeli fotoğrafları gibi);
+  - insan gözü uyumu.
+
+**Gerçek Mars fiziği** (her modülün başında kaynak ve varsayımlar yazar)
+- **Saat ve sıcaklık:** Mars24 güneş saati ve mevsimi; yüzey sıcaklığı modeli; termal kamera görünümü; fiziksel kırağı.
+- **Rüzgâr ve toz:** rüzgâr eşiğiyle kum taşınımı; güneş panellerinde toz birikimi, toz şeytanı geçince temizlenme.
+- **Rover:** tekerlek–toprak etkileşimi. Kumda gömülür, yokuşta patinaj yapar; patinaj çok artınca uyarı verir.
+- **Marsquake'ler:** InSight istatistiklerine dayanır. Çoğu uzak olay hissedilmez; P ve S dalgaları gerçek hızlarla gelir.
+- **Radyasyon dozimetresi:** Curiosity RAD ölçümlerine dayanır. Güneş parçacık olayında uyarı verir; habitatın
+  içinde doz düşer.
+- **Dünya ile iletişim:**
+  - ışık gecikmesi (3–22 dk);
+  - Dünya ufkun üstündeyken doğrudan bağlantı penceresi;
+  - güneş kavuşumu kesintisi (yaklaşık iki hafta).
+- **Ses:** ses Mars'ta ~240 m/s hızla yayılır; roket kalkışı uzaktan gecikmeli duyulur.
+
+**Araçlar**
+- **Motor konsolu (F10):** 35 komut; bkz. `help`.
+- **Görüntü kaydı:** HDR ekran görüntüsü, 360° panorama, glTF dışa aktarım.
+- **Kamera yolu:** kaydedip video karelerine dökebilirsin.
+- **Geliştirme:** kıyaslama aracı; gölgelendiricileri oyun açıkken yeniden derleme.
+
+**Bilinmesi gerekenler**
+- **Test ortamı:** Motor yalnız yazılım GPU'sunda (Mesa llvmpipe) test edildi. Gerçek ekran kartında kare hızı
+  ölçülmedi.
+- **Tarayıcı:** Tarayıcı sürümü eski yazılım çiziciyle çalışmayı sürdürür.
+- **Yedeğe düşme:** moderngl ya da OpenGL 3.3 yoksa oyun kendiliğinden eski çiziciye döner.
+- **Elle kapatma:** GPU motoru AYARLAR > PERFORMANS > GPU motoru'ndan kapatılabilir.
+- **Kurulum:** `pip install -r requirements.txt` komutu moderngl'i de kurar.
+
 ## Sürüm 4.1 — Daha gerçekçi 3B, konuşan kolonistler
 
 **Grafik**

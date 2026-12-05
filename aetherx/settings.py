@@ -13,6 +13,11 @@ DEFAULTS = {
     "dyn_quality": False,     # app.App.update: FPS uzun süre 30'un altındaysa kaliteyi bir kademe düşür
     "perf_graph": False,      # app.App.draw: kare süresi grafiği
     "ss": 0.0,                # i18n.quality(): 3B koloni süper örnekleme (0 = kademeye göre)
+    "gpu_engine": True,       # app.App: GPU motoru (OpenGL 3.3, moderngl); yeniden başlatınca etkili, yoksa yazılım
+    # 3B motor (engine/gfxconfig.py): "auto" = kalite kademesinin değeri
+    "gpu_shadows": "auto", "gpu_ssao": True, "gpu_rays": True, "gpu_bloom": 1.0, "gpu_fxaa": True, "gpu_view": "auto",
+    "gpu_scale": "auto", "gpu_target": 45, "gpu_particles": 1.0, "gpu_interiors": True,
+    "gpu_autoexp": True, "gpu_flare": True, "gpu_mblur": False, "gpu_taa": False, "gpu_volume": True, "gpu_occlusion": True,
     "motion_res": True,       # colony3d.Colony3D.draw: kamera hareketliyken 45 FPS altına düşülürse süper örnekleme 2,0 -> 1,5
     "brightness": 1.0,        # app.App.draw: ekran parlaklığı (0,6..1,4)
     "show_fps": False,        # app.App.draw: FPS göstergesi (F3 ile de)
@@ -48,8 +53,11 @@ SS_CHOICES = (0.0, 1.0, 1.5, 2.0)
 
 # kategori -> sıfırlanacak anahtarlar (AYARLAR ekranındaki "kategoriyi sıfırla")
 GROUPS = {"gfx": ("bloom_k", "motes", "stars_k", "fx_k", "brightness"),
-          "perf": ("fps_cap", "boot_max", "dyn_quality", "show_fps", "perf_graph", "ss", "motion_res"),
+          "perf": ("fps_cap", "boot_max", "dyn_quality", "show_fps", "perf_graph", "ss", "motion_res", "gpu_engine"),
           "game": ("nova_hints", "autosave_min", "tooltips", "game_speed", "toast_k"),
+          "gpu": ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
+                  "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa", "gpu_volume",
+                  "gpu_occlusion"),
           "access": ("reduce_motion", "shake", "custom_cursor", "high_contrast")}
 
 # hazır profiller: (kalite, ayarlar)
