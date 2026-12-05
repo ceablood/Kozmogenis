@@ -23,6 +23,7 @@ Komutlar:
   lights                bu karedeki yerel ışıklar
   shot                  ekran görüntüsünü kaydet
   mars                  Mars24: Ls, mevsim, güneş-altı enlemi, ışınım, güneşin yeri
+  clouds [0..1|auto]    su buzu bulutları: örtme, mevsim (günöte kuşağı), alacakaranlık ışığı
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
   clear                 konsolu temizle
 """
@@ -65,7 +66,7 @@ class Console:
         self.scroll = 0
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
-                     "tp", "cache", "lights", "shot", "mars", "moons", "clear"):
+                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -260,6 +261,20 @@ class Console:
                     s, lt, dur, fr = r
                     self.out(f"{name.capitalize()}: sol {s}, yerel saat {int(lt):02d}:{int(lt % 1 * 60):02d} · "
                              f"~{dur:.0f} sn · en çok %{fr * 100:.0f} örtme")
+
+    def c_clouds(self, arg=None):
+        v = self._need_view()
+        cl = v.r.clouds
+        if arg is not None:
+            if arg == "auto":
+                cl.extra = 0.0
+            else:
+                cl.extra = max(0.0, min(1.0, float(arg.replace(",", "."))))
+        from .clouds import aphelion_belt
+        cl.update(v.r.env)
+        self.out(f"bulut örtüsü %{cl.cover * 100:.0f} · günöte kuşağı {aphelion_belt(cl.last_ls, cl.lat):.2f} "
+                 f"(Ls {cl.last_ls:.0f}°) · yükseklik {cl.height_km:.0f} km · güneş görür %{cl.twilight * 100:.0f}"
+                 + (f" · zorlama +{cl.extra:.2f}" if cl.extra else ""))
 
     def c_weather(self, state=None):
         wt = getattr(self.ex, "weather", None)

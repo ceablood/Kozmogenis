@@ -72,6 +72,9 @@ class Renderer:
         self.quad = FullscreenQuad(ctx)
         self.env = Environment()
         self.sky = Sky(ctx, res, self.quad)
+        from .clouds import CloudLayer
+        self.clouds = CloudLayer(ctx, res, self.quad)
+        self.clouds.enabled = quality != "low"
         self.shadows = CascadedShadows(ctx, res, quality)
         self.post = PostFX(ctx, res, self.quad, quality)
         self.probe = EnvProbe(ctx, self, 64 if quality in ("high", "ultra") else 32)
@@ -267,6 +270,7 @@ class Renderer:
                 tris += mesh.n_idx // 3 * len(mats)
         if indoor is None:
             self.sky.draw(self, env)
+            self.clouds.draw(self, env)
         # saydamlar
         if transparent:
             ctx.enable(ctx.BLEND)

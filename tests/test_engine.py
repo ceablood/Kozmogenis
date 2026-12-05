@@ -333,6 +333,19 @@ class MoonsTest(unittest.TestCase):
         self.assertTrue(0.0 < fr < 0.45)                         # Phobos Güneş'i tam örtmez
 
 
+class CloudsTest(unittest.TestCase):
+    def test_season_and_twilight(self):
+        from aetherx.engine.clouds import aphelion_belt, twilight_light
+        self.assertGreater(aphelion_belt(90, 18.4), 0.6)          # günöte kuşağı: Ls 90, Jezero içinde
+        self.assertLess(aphelion_belt(250, 18.4), 0.01)          # günberi: yok
+        self.assertLess(aphelion_belt(90, 60.0), 0.05)           # yüksek enlem: kuşak dışı
+        k, dip = twilight_light(-3.0, 28.0)
+        self.assertAlmostEqual(dip, math.degrees(math.acos(3389.5 / (3389.5 + 28.0))), places=6)
+        self.assertTrue(6.5 < dip < 8.0)
+        self.assertGreater(k, 0.3)                                # batmış güneş yüksek bulutu aydınlatır
+        self.assertEqual(twilight_light(-12.0, 28.0)[0], 0.0)
+
+
 class MarsViewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -472,6 +485,11 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(c.submit("mars"))
         self.assertTrue(c.submit("moons"))
         self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
+        self.assertTrue(c.submit("clouds 0.6"))
+        self.v.sync(1 / 30)
+        self.v.render(self.fb, (320, 180))
+        self.assertTrue(c.submit("clouds auto"))
+        self.assertEqual(self.v.r.clouds.extra, 0.0)
         c.text = "wea"
         c.complete()
         self.assertEqual(c.text, "weather ")
