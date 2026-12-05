@@ -75,6 +75,10 @@ class Renderer:
         from .clouds import CloudLayer
         self.clouds = CloudLayer(ctx, res, self.quad)
         self.clouds.enabled = quality != "low"
+        from .volumetric import VolumetricLight
+        self.volume = VolumetricLight(ctx, res, self.quad)
+        self.volume.enabled = quality in ("high", "ultra")
+        self.volume.steps = 32 if quality == "ultra" else 24
         self.shadows = CascadedShadows(ctx, res, quality)
         self.post = PostFX(ctx, res, self.quad, quality)
         self.probe = EnvProbe(ctx, self, 64 if quality in ("high", "ultra") else 32)
@@ -307,6 +311,7 @@ class Renderer:
         self.post.sun_uv = sun_uv
         self.post.rays_k = 0.0 if indoor is not None else env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
         self.post.shadow_tex = self.shadows.tex
+        self.post.vol_tex = self.volume.render(self, env) if indoor is None else None
         self.post.mblur.note_camera(cam.pos)
         if indoor is not None and not self._was_indoor:            # iç/dış geçişinde göz uyumu ve bulanıklık sıfırlanır
             self.post.autoexp.reset = self.post.mblur.reset = True
@@ -323,6 +328,7 @@ class Renderer:
             if o is not None:
                 o.release()
         self.shadows.release()
+        self.volume.release()
         self.probe.release()
         self.post.release()
         self.quad.release()

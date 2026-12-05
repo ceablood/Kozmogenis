@@ -65,6 +65,8 @@ class PostFX:
         self.black = ctx.texture((1, 1), 4, dtype="f1", data=bytes(4))
         self.dt = 1.0 / 60.0
         self.vp = None
+        self.vol_tex = None                 # çizici her kare doldurur (volumetric.VolumetricLight)
+        self.vol_ext = 0.35
 
     # ------------------------------------------------------------ hedefler
     def _tex(self, size, comps=4, dtype="f2"):
@@ -163,19 +165,21 @@ class PostFX:
                    u_vignette=self.vignette, u_grain=self.grain, u_saturation=self.saturation, u_lift=self.lift,
                    u_gain=self.gain, u_time=time, u_rays=self.ray_tex, u_rays_on=1.0 if rays_on else 0.0,
                    u_autoexp=ae if ae is not None else self.one, u_auto_on=1.0 if ae is not None else 0.0,
-                   u_flare=flare if flare is not None else self.black, u_flare_k=self.flare.strength if flare is not None else 0.0)
+                   u_flare=flare if flare is not None else self.black, u_flare_k=self.flare.strength if flare is not None else 0.0,
+                   u_vol=self.vol_tex if self.vol_tex is not None else self.one, u_vol_on=1.0 if self.vol_tex is not None else 0.0,
+                   u_vol_ext=self.vol_ext)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
                    u_on=1.0 if (self.fxaa and not self.taa.last_active) else 0.0)
         if self.debug_view:
             self._debug(hdr, depth, target_fb, target_size, rays_on)
 
-    DEBUG_MODES = {"depth": 1, "ao": 2, "bloom": 3, "shadow": 4, "lum": 5, "rays": 6, "flare": 3}
+    DEBUG_MODES = {"depth": 1, "ao": 2, "bloom": 3, "shadow": 4, "lum": 5, "rays": 6, "flare": 3, "vol": 3}
 
     def _debug(self, hdr, depth, target_fb, target_size, rays_on):
         mode = self.DEBUG_MODES.get(self.debug_view)
         src = {"depth": depth, "ao": self.ao, "bloom": self.chain[0][0], "shadow": self.shadow_tex, "lum": hdr,
                "rays": self.ray_tex if rays_on else None,
-               "flare": self.flare.tex if self.flare.enabled else None}.get(self.debug_view)
+               "flare": self.flare.tex if self.flare.enabled else None, "vol": self.vol_tex}.get(self.debug_view)
         if mode is None or src is None:
             return
         cmp = None

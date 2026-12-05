@@ -554,6 +554,18 @@ class MarsViewTest(unittest.TestCase):
         txt = format_report([r], system_info(self.ctx))
         self.assertIn("gece", txt)
 
+    def test_volumetric_scatters(self):
+        self._with_gfx(gpu_volume=True)
+        v = self.v
+        v.r.quality = "high"                                  # hacimsel ışık yalnız yüksek/ultra
+        v.sync(1 / 30)
+        v.render(self.fb, (320, 180))
+        self.assertTrue(v.r.volume.last_active)
+        px = np.frombuffer(v.r.volume.tex.read(), np.float16).reshape(v.r.volume.size[1], v.r.volume.size[0], 4)
+        self.assertTrue(np.isfinite(px).all())
+        self.assertGreater(float(px[..., :3].mean()), 0.0)     # içe saçılma var
+        self.assertTrue(((px[..., 3] > 0.0) & (px[..., 3] <= 1.0)).all())   # geçirgenlik 0..1
+
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
         self.ex._hour = 11.0

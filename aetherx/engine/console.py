@@ -10,7 +10,7 @@ Komutlar:
   stats                 çizim çağrısı, üçgen, ayıklanan nesne, ışık, geçiş süreleri, çözünürlük
   prof [on|off]         CPU/GPU zamanlama katmanı (GPU zaman sorguları; açıkken küçük bir ek yük vardır)
   gfx [anahtar [değer]] 3B MOTOR ayarlarını oku/yaz (ayarlar sayfasındakilerle aynı anahtarlar)
-  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays, flare
+  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays, flare, vol
   wire                  tel kafes çizimi aç/kapa
   time [saat|off]       gökyüzü saatini geçici olarak sabitle (oyun saati değişmez)
   weather [durum]       hava durumunu göster / zorla (clear, hazy, regional, global, auto)
@@ -32,8 +32,8 @@ import math
 import os
 
 GFX_KEYS = ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
-            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa")
-VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare")
+            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa", "gpu_volume")
+VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare", "vol")
 WEATHER = ("clear", "hazy", "regional", "global", "auto")
 
 

@@ -158,11 +158,18 @@ uniform sampler2D u_autoexp;     // 1×1 göz uyumu oranı (exposure.py)
 uniform float u_auto_on;
 uniform sampler2D u_flare;       // mercek parlaması (lensflare.py)
 uniform float u_flare_k;
+uniform sampler2D u_vol;         // hacimsel ışık (volumetric.py): rgb saçılma, a geçirgenlik (yarım çözünürlük)
+uniform float u_vol_on;
+uniform float u_vol_ext;         // geçirgenliğin uygulanma payı (yüzeylerdeki hava perspektifiyle ikilenmesin)
 void main() {
     vec3 c = texture(u_hdr, v_uv).rgb;
     float ao = texture(u_ao, v_uv).r;
     if (u_rays_on > 0.5) c += texture(u_rays, v_uv).rgb;
     c *= mix(1.0, ao, u_ao_k);
+    if (u_vol_on > 0.5) {
+        vec4 vl = texture(u_vol, v_uv);
+        c = c * mix(1.0, vl.a, u_vol_ext) + vl.rgb;
+    }
     c += texture(u_bloom, v_uv).rgb * u_bloom_k;
     c += texture(u_flare, v_uv).rgb * u_flare_k;
     float ex = u_exposure * mix(1.0, texture(u_autoexp, vec2(0.5)).r, u_auto_on);
