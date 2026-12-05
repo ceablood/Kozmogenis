@@ -146,7 +146,7 @@ class Picker:
         return None, None, None
 
     def pick(self, view, x, y, size=None):
-        """(x, y): hedef görüntüde piksel (sol üst köşe başlangıç). view: MarsView."""
+        """(x, y): hedef görüntüde piksel (sol üst köşe başlangıç). view: ColonyView."""
         size = size or view._last_size
         if not size or not size[0]:
             return PickResult()

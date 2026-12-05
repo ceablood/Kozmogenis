@@ -113,14 +113,16 @@ void main() {
         return;
     }
     vec3 sun = normalize(u_sun_dir);
-    vec3 col = mars_sky(dir, sun, u_day, u_dust);
+    vec3 col = planet_sky(dir, sun, u_day, u_dust);
+    float thin = 1.0 - saturate(u_atmo.w);                   // havasız: gündüz de yıldızlı kara gök
     // arka plan (uydunun örtebileceği): güneş diski + yıldızlar
     vec3 back = vec3(0.0);
     float mu = dot(dir, sun);
     float sd = smoothstep(cos(u_sun_size), cos(u_sun_size * 0.7), mu);
     back += vec3(14.0, 12.5, 10.5) * sd * saturate(sun.y * 6.0 + 0.3);
-    col += vec3(1.2, 1.0, 0.8) * pow(saturate(mu), 400.0) * 2.5;      // hâle: atmosferde, örtülmez
-    float night = saturate(1.0 - u_day * 1.8);
+    col += vec3(1.2, 1.0, 0.8) * pow(saturate(mu), 400.0) * 2.5 * min(u_atmo.w, 1.0);   // hâle: atmosferde
+    if (u_atmo.w > 1.0) back *= 0.0;                         // kalın bulut: güneş diski görünmez
+    float night = max(saturate(1.0 - u_day * 1.8), thin * 0.6) * saturate(2.0 - u_atmo.w);
     if (night > 0.0 && dir.y > -0.02) {
         vec3 cel = transpose(u_sky_rot) * dir;                // gök küresinde sabit yön: yıldızlar Mars'la döner
         float s = stars(cel) * 0.55;                          // sönük arka plan (prosedürel)

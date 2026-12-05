@@ -54,6 +54,28 @@ def fuel(ai, g):
     return out
 
 
+def space(ai, g):
+    """Uzay Programı özeti (spaceprog.py): çalışan, yoldaki, kaybedilen araçlar ve en yakın varış."""
+    from .. import spaceprog as SP
+    st = SP.state(g)["assets"]
+    if not st:
+        return _L(ai, ("Uzay programında henüz araç yok. PROGRAM ekranından uydu, sonda, teleskop, istasyon ya da gezgin fırlat.",
+                       "No spacecraft yet. Launch a satellite, probe, telescope, station or rover from the PROGRAM screen."))
+    sm = SP.summary(g)
+    out = _L(ai, (f"Uzay programı: {sm['active']} araç çalışıyor, {sm['transit']} yolda, {sm['lost']} kayıp.",
+                  f"Space program: {sm['active']} working, {sm['transit']} in transit, {sm['lost']} lost."))
+    way = [(a["travel"] - SP.elapsed_days(g, a), a) for a in st if a["state"] in ("transit", "return")]
+    if way:
+        left, a = min(way, key=lambda x: x[0])
+        out += _L(ai, (f" En yakın varış: {_tr(a['name'])}, {_num(ai, max(0.0, left))} gün sonra.",
+                       f" Next arrival: {a['name']} in {_num(ai, max(0.0, left))} days."))
+    rv = [a for a in st if a["state"] == "active" and SP.KIND[a["kind"]].get("rover") == "dust" and a["power"] < 0.5]
+    if rv:
+        out += _L(ai, (f" Dikkat: {_tr(rv[0]['name'])} panellerinde toz var, güç %{rv[0]['power'] * 100:.0f}.",
+                       f" Warning: dust on {rv[0]['name']} panels, power {rv[0]['power'] * 100:.0f}%."))
+    return out
+
+
 def crew(ai, g):
     cs = g.s["crew"]
     if not cs:

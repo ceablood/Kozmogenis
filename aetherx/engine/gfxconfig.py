@@ -12,7 +12,6 @@ Her değer gerçek bir düğmeye bağlıdır:
   gpu_scale     iç çözünürlük ölçeği (0,5–1,0); 0 = DİNAMİK (hedef kare süresine göre kendini ayarlar)
   gpu_target    dinamik çözünürlüğün hedef FPS'i (30/45/60)
   gpu_particles parçacık yoğunluğu çarpanı
-  gpu_interiors yapı paneli açıkken iç mekânı göster
   gpu_autoexp   göz uyumu (exposure.AutoExposure; düşük kalitede kapalı)
   gpu_flare     mercek parlaması (lensflare.LensFlare; düşük kalitede kapalı)
   gpu_mblur     kamera hareket bulanıklığı (motionblur.MotionBlur; varsayılan kapalı)
@@ -78,7 +77,7 @@ class GpuGraphics:
         return DEFAULTS[k] if v is None else v
 
     def apply(self, view):
-        """MarsView'a (renderer, kamera, parçacıklar) uygula. Her kare çağrılması ucuzdur (yalnız değişeni kurar)."""
+        """Görünüme (ColonyView: renderer, kamera, parçacıklar) uygula. Her kare çağrılması ucuzdur (yalnız değişeni kurar)."""
         r = view.r
         q = r.quality
         sh = self.value("gpu_shadows")

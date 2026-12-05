@@ -1497,40 +1497,7 @@ class Colony3D:
                 mesh, _ = building_mesh(e["key"], bx, bz, e["pad"], fw, fd, self.planet, seed=1)
                 self.shade_and_draw(lay, mesh.faces, eye, f, r, u, fpx, cx, cy, sun, np.ones(3, F32), np.ones(3, F32) * 0.5,
                                     np.ones(3, F32) * 0.3, 1.0, fog, alpha=90)
-        # yerleştirme hayaleti
-        self.mouse_world = None
-        mx, my = pygame.mouse.get_pos()
-        if rect.collidepoint((mx, my)):
-            d = _norm(f + r * (((mx - rect.x) * ss - cx) / fpx) + u * ((cy - (my - rect.y) * ss) / fpx))
-            if d[1] < -1e-3:
-                tt = (ty - eye[1]) / d[1]
-                hit = eye + d * tt
-                self.mouse_world = (float(hit[0]), float(hit[2]))
-        if self.place and self.mouse_world:
-            p = self.place
-            fw, fd = self.foot(p["key"], p["rot"])
-            gx = int(round(self.mouse_world[0] + HALF - fw / 2))
-            gz = int(round(self.mouse_world[1] + HALF - fd / 2))
-            p["cell"] = (gx, gz)
-            cells = self.cells_of(p["key"], gx, gz, p["rot"])
-            p["valid"] = self.free(cells, margin=False)
-            if p["valid"]:
-                hs = [self.base_heights[z, x] for (x, z) in cells if 0 <= x < N and 0 <= z < N]
-                p["valid"] = (max(hs) - min(hs)) < 0.9 if hs else False      # çok dik zemine kurulmaz
-            col = (60, 230, 120) if p["valid"] else (240, 70, 70)
-            bx, bz = gx - HALF + fw / 2, gz - HALF + fd / 2
-            pad = self.height(bx, bz)
-            mesh, _ = building_mesh(p["key"], bx, bz, pad, fw, fd, self.planet, seed=1)
-            ghost = Mesh()
-            for pts, _c, inner, two, em in mesh.faces:
-                ghost.faces.append((pts, col, inner, two, 0.0))
-            self.shade_and_draw(lay, ghost.faces, eye, f, r, u, fpx, cx, cy, sun, np.ones(3, F32), np.ones(3, F32) * 0.6,
-                                np.ones(3, F32) * 0.4, 1.0, fog, alpha=110)
-            fp = np.array([_v(bx - fw / 2, pad + 0.02, bz - fd / 2), _v(bx + fw / 2, pad + 0.02, bz - fd / 2),
-                           _v(bx + fw / 2, pad + 0.02, bz + fd / 2), _v(bx - fw / 2, pad + 0.02, bz + fd / 2)])
-            _, _, zz, sx, sy = self.project(fp, eye, f, r, u, fpx, cx, cy)
-            if (zz > 0.3).all():
-                pygame.draw.lines(lay, col + (255,), True, [(float(a1), float(b1)) for a1, b1 in zip(sx, sy)], 2)
+        self._placement(lay, rect, ss, eye, f, r, u, fpx, cx, cy, ty, sun, fog)
         if need_layer:
             v.blit(lay, (0, 0))
         # 6) gece ışıkları (bloom)
@@ -1565,7 +1532,46 @@ class Colony3D:
         if self.perf_n > 90 and self.perf_ema > 0.05 and not getattr(self, "low_perf", False):
             self.low_perf = True                     # ~20 FPS altı: süper örneklemeyi kapat
             self.view = None
-        # 8) dünya arayüzü: kameraya dönük durum simgeleri, can çubukları, inşaat etiketleri
+        self._world_ui(surf, rect, ss, eye, f, r, u, fpx, cx, cy, construct, night)
+
+    def _placement(self, lay, rect, ss, eye, f, r, u, fpx, cx, cy, ty, sun, fog):
+        """Fare altındaki zemin noktası + yerleştirme hayaleti (yazılım ve GPU kipinde ortak)."""
+        self.mouse_world = None
+        mx, my = pygame.mouse.get_pos()
+        if rect.collidepoint((mx, my)):
+            d = _norm(f + r * (((mx - rect.x) * ss - cx) / fpx) + u * ((cy - (my - rect.y) * ss) / fpx))
+            if d[1] < -1e-3:
+                tt = (ty - eye[1]) / d[1]
+                hit = eye + d * tt
+                self.mouse_world = (float(hit[0]), float(hit[2]))
+        if self.place and self.mouse_world:
+            p = self.place
+            fw, fd = self.foot(p["key"], p["rot"])
+            gx = int(round(self.mouse_world[0] + HALF - fw / 2))
+            gz = int(round(self.mouse_world[1] + HALF - fd / 2))
+            p["cell"] = (gx, gz)
+            cells = self.cells_of(p["key"], gx, gz, p["rot"])
+            p["valid"] = self.free(cells, margin=False)
+            if p["valid"]:
+                hs = [self.base_heights[z, x] for (x, z) in cells if 0 <= x < N and 0 <= z < N]
+                p["valid"] = (max(hs) - min(hs)) < 0.9 if hs else False      # çok dik zemine kurulmaz
+            col = (60, 230, 120) if p["valid"] else (240, 70, 70)
+            bx, bz = gx - HALF + fw / 2, gz - HALF + fd / 2
+            pad = self.height(bx, bz)
+            mesh, _ = building_mesh(p["key"], bx, bz, pad, fw, fd, self.planet, seed=1)
+            ghost = Mesh()
+            for pts, _c, inner, two, em in mesh.faces:
+                ghost.faces.append((pts, col, inner, two, 0.0))
+            self.shade_and_draw(lay, ghost.faces, eye, f, r, u, fpx, cx, cy, sun, np.ones(3, F32), np.ones(3, F32) * 0.6,
+                                np.ones(3, F32) * 0.4, 1.0, fog, alpha=110)
+            fp = np.array([_v(bx - fw / 2, pad + 0.02, bz - fd / 2), _v(bx + fw / 2, pad + 0.02, bz - fd / 2),
+                           _v(bx + fw / 2, pad + 0.02, bz + fd / 2), _v(bx - fw / 2, pad + 0.02, bz + fd / 2)])
+            _, _, zz, sx, sy = self.project(fp, eye, f, r, u, fpx, cx, cy)
+            if (zz > 0.3).all():
+                pygame.draw.lines(lay, col + (255,), True, [(float(a1), float(b1)) for a1, b1 in zip(sx, sy)], 2)
+
+    def _world_ui(self, surf, rect, ss, eye, f, r, u, fpx, cx, cy, construct, night):
+        """Kameraya dönük durum simgeleri, can çubukları, inşaat etiketleri (yazılım ve GPU kipinde ortak)."""
         happy = self.colony.get("happiness", 70) / 100.0
         for a in self.agents:
             if a.hidden:
@@ -1600,6 +1606,33 @@ class Colony3D:
                     X, Y = rect.x + float(sx[0]) / ss, rect.y + float(sy[0]) / ss + math.sin(self.t * 2) * 4
                     if rect.collidepoint((X, Y)):
                         draw_text(surf, "Z z", (X, Y), 16, C["cyan"], bold=True, anchor="center", raw=True)
+
+    def draw_overlay(self, surf, rect):
+        """GPU kipi: 3B sahneyi motor çizer (engine/colonyview.py, aynı kamera × S). Burada yalnız saydam katman:
+        yerleştirme hayaleti, inşaat etiketleri, seçim ve kolonist bilgileri. Dönüş: fare altındaki dünya noktası."""
+        if self.heights is None:
+            return
+        sun, _sc, _sky, _gnd, day = self.lighting()
+        ty = self.height(self.cam.tx, self.cam.tz)
+        eye, f, r, u = self.cam.basis(ty)
+        w, h = rect.size
+        fpx, cx, cy = h * 1.25, w / 2, h / 2
+        construct = []
+        for e in self.layout():
+            if e.get("prog", 1.0) < 1.0:
+                fw, fd = self.foot(e["key"], e["rot"])
+                construct.append((e, e["gx"] - HALF + fw / 2, e["gz"] - HALF + fd / 2, fw, fd))
+        lay = self.__dict__.get("_glay")
+        if lay is None or lay.get_size() != (w, h):
+            lay = self._glay = pygame.Surface((w, h), pygame.SRCALPHA)
+        lay.fill((0, 0, 0, 0))
+        fog = PALETTE[self.planet][2]
+        self._placement(lay, rect, 1.0, eye, f, r, u, fpx, cx, cy, ty, sun, fog)
+        if self.place:
+            surf.blit(lay, rect.topleft)
+        for a in self.agents:
+            a.screen = None
+        self._world_ui(surf, rect, 1.0, eye, f, r, u, fpx, cx, cy, construct, 1 - day)
 
     def tilt_shift(self, v):
         w, h = v.get_size()

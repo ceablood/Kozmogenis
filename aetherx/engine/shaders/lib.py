@@ -44,6 +44,7 @@ uniform float u_dust;          // atmosferdeki toz (0 berrak .. 1 fırtına)
 uniform float u_deposit;       // yüzeylerde biriken toz örtüsü 0..1 (dustcover.py; temizlenme olaylarıyla azalır)
 uniform vec2 u_near_far;
 uniform vec2 u_resolution;
+uniform vec4 u_atmo;           // gezegen gökyüzü: rgb renk çarpanı, w atmosfer yoğunluğu (0 havasız, 1 Mars, >1 kalın)
 """
 
 NOISE = r"""
@@ -285,15 +286,29 @@ vec3 mars_sky(vec3 dir, vec3 sun, float day, float dust) {
     return col * 1.05;
 }
 
+// Gezegene göre gökyüzü (sky.py PROFILES): havasız (Ay, Kallisto) siyah; Venüs bulut katmanı kalın, sarımsı ve
+// yönsüz (güneş diski seçilmez). Mars rengi gerçek gözlem tonlarıdır; diğerleri renk çarpanıyla türetilir.
+vec3 planet_sky(vec3 dir, vec3 sun, float day, float dust) {
+    float a = u_atmo.w;
+    if (a <= 0.001) return vec3(0.0);
+    vec3 m = mars_sky(dir, sun, day, dust) * u_atmo.rgb;
+    if (a > 1.0) {                                               // kalın bulut: yönsüz, ufka doğru aydınlık
+        float h = max(dir.y, 0.0);
+        vec3 diffuse = u_atmo.rgb * (0.30 + 0.25 * (1.0 - h)) * (0.06 + 0.94 * day);
+        m = mix(m, diffuse, saturate(a - 1.0));
+    }
+    return m * min(a, 1.0);
+}
+
 // Hava perspektifi: uzaklıkla toz pusu (yükseklikle incelen yoğunluk)
 vec3 aerial(vec3 col, vec3 wpos, vec3 cam, vec3 sun, float day, float dust) {
     vec3 d = wpos - cam;
     float dist = length(d);
     vec3 dir = d / max(dist, 1e-3);
     // Mars'ta açık havada görüş onlarca km'dir; toz arttıkça hızla düşer (gerçek: tau 0,3–0,6 normal, fırtınada >2)
-    float dens = (0.0011 + 0.012 * dust) * exp(-max(wpos.y, 0.0) * 0.012);
+    float dens = (0.0011 + 0.012 * dust) * exp(-max(wpos.y, 0.0) * 0.012) * u_atmo.w;   // havasızda pus yok
     float f = 1.0 - exp(-dist * dens);
-    vec3 haze = mars_sky(normalize(vec3(dir.x, 0.04, dir.z)), sun, day, dust) * 0.8;
+    vec3 haze = planet_sky(normalize(vec3(dir.x, 0.04, dir.z)), sun, day, dust) * 0.8;
     return mix(col, haze, saturate(f));
 }
 """

@@ -65,6 +65,32 @@ class ColonyScene(Scene):
         if c:
             self.world.setup(self.planet, c, self.game)
 
+    # ------------------------------------------------------------ GPU görünümü
+    def gpu_view(self):
+        """GPU kipinde koloniyi motorla çizer (gölge, PBR, bloom, mercek parlaması). Gezegen değişince yeniden kurulur;
+        hata olursa yazılım çiziciye (colony3d) dönülür. Tarayıcı/başsız kipte app.gl yoktur."""
+        app = self.app
+        if getattr(app, "gl", None) is None or getattr(app, "gpu_failed", False) or self.world.heights is None:
+            return None
+        v = getattr(app, "colony_gpu", None)
+        if v is not None and v.world is self.world and v.planet == self.planet:
+            return v
+        try:
+            if v is not None:
+                v.release()
+                app.colony_gpu = None
+            from ..engine.colonyview import ColonyView
+            from .. import settings as SET_
+            v = app.colony_gpu = ColonyView(app.gl.ctx, self.world, i18n.PREFS.get("quality", "high"))
+            v.gfx.get = SET_.get                              # AYARLAR > 3B MOTOR değerleri canlı uygulanır
+            return v
+        except Exception as ex:
+            from ..core import log
+            log.error("colony.gpu", f"GPU koloni sahnesi kurulamadı, yazılım çizici: {ex}", ex)
+            app.gpu_failed = True
+            app.colony_gpu = None
+            return None
+
     @property
     def planet(self):
         return D.PLANET_ORDER[self.idx]
@@ -223,6 +249,10 @@ class ColonyScene(Scene):
             if max(1, min(12, int(c0["pop"]))) != len(self.world.agents):
                 self.world.spawn_agents()
             self.world.update(dt, pygame.Rect(40, TOPBAR_H + 160, 940, 500))
+            gv = self.gpu_view()
+            if gv is not None:
+                gv.dust_level = 0.12 + 0.75 * self.dust.intensity() if self.planet == "mars" else 0.0
+                gv.sync(dt)
         if self.planet == "mars":
             self.dust.update(dt)
         c = self.game.colony(self.planet)
@@ -291,7 +321,20 @@ class ColonyScene(Scene):
         old = surf.get_clip()
         surf.set_clip(scene)
         if self.view3d:
-            self.world.draw(surf, scene, paint.get(self.planet, scene.size))
+            gv = self.gpu_view()
+            if gv is not None:
+                try:
+                    fb, size = self.app.gl.scene_target()
+                    gv.render_into(fb, size, tuple(scene))
+                    surf.fill((0, 0, 0, 0), scene)               # 3B görüntü arayüz katmanının altından görünür
+                    self.world.draw_overlay(surf, scene)
+                except Exception as ex:
+                    from ..core import log
+                    log.error("colony.gpu", f"GPU çizimi başarısız, yazılım çizici: {ex}", ex)
+                    self.app.gpu_failed = True
+                    self.world.draw(surf, scene, paint.get(self.planet, scene.size))
+            else:
+                self.world.draw(surf, scene, paint.get(self.planet, scene.size))
             self.draw_overlays(surf, scene, p, c, old)
             return
         surf.blit(paint.get(self.planet, scene.size), scene.topleft)   # boyalı fotogerçekçi manzara
@@ -317,7 +360,8 @@ class ColonyScene(Scene):
     def draw_overlays(self, surf, scene, p, c, old):
         g = self.game
         if self.planet == "mars":
-            self.dust.draw(surf)
+            if getattr(self.app, "colony_gpu", None) is None or not self.view3d:
+                self.dust.draw(surf)                              # GPU kipinde toz atmosferde (pus + ışık sönümü)
             if self.dust.intensity() > 0.3:
                 draw_text(surf, "TOZ FIRTINASI", (scene.right - 20, scene.y + 16), 16, C["orange"], bold=True,
                           anchor="topright")

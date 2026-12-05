@@ -12,6 +12,41 @@ Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 5.2 — Uzay Programı (uydu, sonda, teleskop, istasyon, gezgin) ve GPU'lu koloni görünümü
+
+**Kaldırılanlar.** Koloninin yanındaki ayrı "Mars keşif" ekranı kaldırıldı (`scenes/explore.py`, `aetherx/mars/`).
+Onunla birlikte yalnız o ekranda kullanılan iç mekânlar, F10 konsolu ve dron da çıktı. Kayıtlar etkilenmez.
+
+**Grafik.** 5.0'daki GPU motoru (gölge, PBR, SSAO, bloom, lens parlaması, hacimsel ışık, TAA) artık koloni 3B
+görünümünü çiziyor (`engine/colonyview.py`). Koloni yapıları gerçek 3B modellerle, inşaat yükselerek görünür;
+tamamlanan yapılar tek çizim çağrısında birleştirilir. Gezegen profilleri: güneş ışınımı uzaklığın karesiyle azalır
+(atmosfer üstünde Mars 590, Ay 1361, Venüs 2601, Jüpiter uyduları ~50 W/m²); Ay ve Jüpiter uydularında atmosfer yoktur
+(siyah gök, gündüz yıldız), Venüs'te kalın bulut güneş diskini gizler. Ekran kartı yoksa (ve tarayıcı sürümünde)
+eski yazılım çizici kullanılır.
+
+**Uzay Programı (PROGRAM ekranı).** Roket dışında 19 görev türü, 6 kategori:
+- Uydular: küp uydu, haberleşme (GTO), Dünya gözlem (SSO), navigasyon (4+ uyduda takım bonusu).
+- Sondalar: Venüs, Mars, Jüpiter, Satürn, Plüton; numune dönüşü (Bennu), DART tipi çarpma (Dimorphos).
+- Teleskoplar: optik (Hubble benzeri, 540 km), kızılötesi (L2), X-ışını.
+- İstasyon: modül (en çok 6, bakım gideri), ikmal aracı (modül varken).
+- Gezginler: Ay, Mars güneş panelli (toz panelleri örter), Mars RTG'li (Pu-238 yarı ömrü 87,7 yıl).
+
+Her görev için Δv, C3, yolculuk süresi, kademe sayısı ve alçak yörüngedeki toplam kütle gerçek formüllerle
+hesaplanır (`aetherx/orbital.py`: Hohmann, yamalı konik, Tsiolkovsky). Örnek: Mars 259 gün, C3 8,7 km²/s²;
+Jüpiter 2,7 yıl; Satürn 6,1 yıl; Plüton 45,5 yıl. Kütleçekim yardımlı rotalar daha kısa sürer ama daha çok Δv ister.
+Fırlatıcı kapasitesi yetmezse görev reddedilir. NOVA "uydularım" / "uzay programı" sorularını cevaplar.
+
+**Kaynak ve varsayımlar (dürüst not).**
+- Fizik sabitleri IAU/NASA değerleri (μ Güneş/Dünya, AB, WGS-84).
+- Görev kütleleri, C3 değerleri ve referans görevler (Hubble, JWST, Juno, Cassini, New Horizons, OSIRIS-REx, DART,
+  Perseverance vb.) yayımlanmış görev verilerinden **hafızadan** alındı; bu sürümde kaynaktan yeniden çekilip
+  doğrulanmadı. Dimorphos C3'ü ve Bennu dönüş süresi yaklaşıktır.
+- [VARSAYIM] Dairesel/eş düzlemli yörüngeler, fırlatma penceresi beklenmez; üst kademe Isp 350 s, yapı katsayısı 0,10.
+- [VARSAYIM] Ölçek: 1 gerçek gün = 1 oyun dakikası. Maliyet, risk ve gelirler oyun dengesi içindir, gerçek bütçe değildir.
+- GPU görünümü yalnız Mesa llvmpipe (yazılım OpenGL) üzerinde denendi; gerçek ekran kartında kare hızı ölçülmedi.
+
+183 test geçiyor.
+
 ## Sürüm 5.1 — Cüce gezegenler, yeni evrim varyasyonları, yaşam destekli koloniler, gelişmiş NOVA
 
 **Atlas:** CÜCE GEZEGENLER kategorisi eklendi: Ceres, Plüton, Haumea, Makemake, Eris ve 9 uyduları (Charon, Styx, Nix,

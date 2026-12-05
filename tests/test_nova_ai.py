@@ -123,6 +123,13 @@ class GameAware(unittest.TestCase):
         self.assertIn("locked", ai.reply("what do I need to go to Mars?"))
         self.assertIn("Moon colony", ai.reply("how is my moon colony"))
         self.assertIn("Fuel", ai.reply("my fuel"))
+        self.assertIn("PROGRAM", ai.reply("my satellites"))
+        self.g.s["agency"]["money"] = 50000
+        self.g.s["buildings"]["pads"] = 2
+        __import__("random").seed(5)
+        self.assertTrue(self.g.space_launch("sonda_mars")[0])
+        r = ai.reply("space program")
+        self.assertTrue("in transit" in r or "lost" in r, r)
         i18n.set_lang("tr")
         ai = NovaAI(self.g, self.brain)
         self.assertIn("Ay kolonisi", ai.reply("Ay kolonim nasıl"))

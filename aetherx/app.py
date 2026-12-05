@@ -43,17 +43,17 @@ SCENES = {
     "nova": ("nova_room", "NovaRoomScene"),
     "control": ("control", "ControlScene"),
     "colony": ("colony", "ColonyScene"),
+    "program": ("program", "ProgramScene"),
     "agency": ("agency", "AgencyScene"),
     "solar": ("solar", "SolarScene"),
     "life": ("life", "LifeScene"),
     "settings": ("settings_scene", "SettingsScene"),
     "leaderboard": ("leaderboard", "LeaderboardScene"),
-    "explore": ("explore", "ExploreScene"),
 }
 
 NAV = [
     ("base", "ÜS", "home"), ("hangar", "HANGAR", "wrench"), ("research", "AR-GE", "flask"),
-    ("crew", "EKİP", "astro"), ("explore", "MARS", "planet"), ("colony", "KOLONİ", "flag"), ("quests", "GÖREV", "chart"),
+    ("crew", "EKİP", "astro"), ("program", "PROGRAM", "satellite"), ("colony", "KOLONİ", "flag"), ("quests", "GÖREV", "chart"),
     ("solar", "ATLAS", "planet"), ("life", "YAŞAM", "flask"), ("nova", "NOVA", "nova"), ("agency", "AJANS", "settings"),
 ]
 

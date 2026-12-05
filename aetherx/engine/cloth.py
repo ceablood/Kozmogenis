@@ -226,7 +226,7 @@ class Cloth:
 
 
 class Flag:
-    """Gönder + üst çubuk + kumaş; MarsView sahnesine bağlanır. Kumaş köşeleri her kare GPU'ya yazılır."""
+    """Gönder + üst çubuk + kumaş; görünümün (ColonyView) sahnesine bağlanır. Kumaş köşeleri her kare GPU'ya yazılır."""
 
     def __init__(self, view, x, z, height=6.0, g=1.2):
         from .materials import Material

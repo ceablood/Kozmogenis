@@ -60,6 +60,7 @@ uniform vec4 u_hm;
 uniform sampler2D u_a0; uniform sampler2D u_n0; uniform sampler2D u_o0;   // regolit
 uniform sampler2D u_a1; uniform sampler2D u_n1; uniform sampler2D u_o1;   // bazalt kaya
 uniform float u_detail;
+uniform vec4 u_tint;           // gezegen zemini: rgb ton, w renksizleştirme (Mars 0; Ay/Kallisto gri)
 uniform vec2 u_frost;          // kırağı örtüsü (güneşli, gölgeli) — frost.py fiziksel modeli; düz yüzeyde ince, lekeli
 uniform sampler2D u_tracks;     // ayrıntılı iz penceresi (tracks.py): r çöküntü (0,5 = düz), g bozulma
 uniform vec4 u_tr;              // x0, z0, 1/genişlik, açık
@@ -103,6 +104,10 @@ void main() {
     albedo = mix(albedo, albedo * vec3(0.62, 0.55, 0.52), dark);                  // koyu bazaltik kum
     albedo = mix(albedo, a1 * vec3(1.15, 0.95, 0.85), rock);
     albedo *= 0.85 + 0.3 * macro;                                               // geniş renk lekeleri
+    if (u_tint.w > 0.0) {                                                       // Ay, Venüs, Kallisto zemini
+        float lum = dot(albedo, vec3(0.30, 0.59, 0.11));
+        albedo = mix(albedo, vec3(lum) * u_tint.rgb * 1.3, u_tint.w);
+    }
     albedo = mix(albedo, albedo * vec3(0.78, 0.74, 0.72), mask.r * 0.85);        // yol
     albedo = mix(albedo, albedo * 0.72, mask.b);                                // lastik izi
     albedo = mix(albedo, albedo * vec3(0.7, 0.68, 0.7), mask.a * (1.0 - rock));  // toz şeytanı izi: parlak toz kalkmış

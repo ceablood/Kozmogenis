@@ -20,6 +20,22 @@ from .shaders import sky as SKY
 F32 = np.float32
 SOLAR_RATIO = 590.0 / 1361.0
 
+# Gezegen profilleri (koloni görünümü). Işınım: güneş sabiti 1361 W/m² ÷ uzaklık² (Ay 1 AB, Mars 1,524 AB → ~590,
+# Venüs 0,723 AB → 2601, Jüpiter sistemi 5,2 AB → ~50). Venüs kolonisi bulut katmanında (~50 km) yüzen habitattır
+# [VARSAYIM, colony_life.py ile aynı]; buradaki ışık yönsüz ve sarımsıdır. Jüpiter kolonisi Kallisto'dadır [VARSAYIM].
+# atmo: (renk çarpanı r, g, b, yoğunluk) — 0 havasız (siyah gök, pus yok), 1 Mars, >1 kalın bulut.
+# tint: zemin dokusu (r, g, b, renksizleştirme): Mars dokuları paslı; Ay gri bazalt, Kallisto koyu buz-kaya.
+PROFILES = {
+    "mars": {"irr": 590.0, "atmo": (1.0, 1.0, 1.0, 1.0), "tint": (1.0, 1.0, 1.0, 0.0), "moons": True,
+             "up": (0.42, 0.30, 0.22), "down": (0.30, 0.15, 0.08), "ext": 0.35},
+    "moon": {"irr": 1361.0, "atmo": (1.0, 1.0, 1.0, 0.0), "tint": (0.62, 0.61, 0.60, 1.0), "moons": False,
+             "up": (0.0, 0.0, 0.0), "down": (0.26, 0.25, 0.24), "ext": 0.0},
+    "venus": {"irr": 2601.0, "atmo": (1.55, 1.30, 0.75, 1.8), "tint": (0.86, 0.66, 0.40, 0.8), "moons": False,
+              "up": (0.62, 0.50, 0.30), "down": (0.40, 0.30, 0.16), "ext": 1.6},
+    "jupiter": {"irr": 50.3, "atmo": (1.0, 1.0, 1.0, 0.0), "tint": (0.50, 0.47, 0.44, 1.0), "moons": False,
+                "up": (0.0, 0.0, 0.0), "down": (0.22, 0.21, 0.20), "ext": 0.0},
+}
+
 
 class Environment:
     def __init__(self):
@@ -45,6 +61,20 @@ class Environment:
         from .astro import MarsSky
         self.astro = MarsSky(self.clock.lat)  # gerçek yıldızlar, gezegenler, Dünya ve Ay (astro.py)
         self.astro_on = False
+        self.planet = "mars"
+        self.profile = PROFILES["mars"]
+
+    def set_planet(self, planet):
+        """Koloni görünümü: gezegen profilini seç (bilinmeyen anahtar Mars sayılır)."""
+        self.planet = planet if planet in PROFILES else "mars"
+        self.profile = PROFILES[self.planet]
+        if self.planet != "mars":
+            self.sol = None
+            self.astro_on = False
+
+    @property
+    def atmo(self):
+        return self.profile["atmo"]
 
     def update(self, hour, dust=None, dt=0.0):
         self.hour = hour % 24.0
@@ -60,25 +90,37 @@ class Environment:
             self.astro_on = True
         else:
             s = M.sun_direction(self.hour, 18.0, 0.0)
-            self.irradiance = 590.0
-            self.moons.update(0, self.hour, 0.0, 1.52)
-        self.sun_loss = self.moons.sun_loss
+            self.irradiance = self.profile["irr"]
+            if self.profile["moons"]:
+                self.moons.update(0, self.hour, 0.0, 1.52)
+        self.sun_loss = self.moons.sun_loss if self.profile["moons"] else 0.0
         self.sun_dir = s
         elev = float(s[1])
         self.day = M.smoothstep(-0.12, 0.18, elev)
         warm = M.smoothstep(0.35, 0.0, abs(elev))                   # alçak güneş: daha uzun yol, daha sıcak
-        base = 3.4 * (self.irradiance / 590.0)                      # ~3,4 birim öğle; günberide ~%21 fazla
-        trans = math.exp(-(0.35 + 1.6 * self.dust) / max(0.05, elev + 0.08))   # atmosfer geçirgenliği (yol uzunluğu)
+        pf = self.profile
+        base = 3.4 * (self.irradiance / 590.0)                      # ~3,4 birim öğle (Mars); ışınımla ölçeklenir
+        dust = self.dust * min(1.0, pf["atmo"][3])                  # havasızda toz yok
+        ext = pf["ext"] + 1.6 * dust
+        trans = math.exp(-ext / max(0.05, elev + 0.08))             # atmosfer geçirgenliği (yol uzunluğu); havasızda 1
+        warm = warm * min(1.0, pf["atmo"][3])                       # havasızda güneş rengi alçakta da beyaz
         col = np.array((1.0, 0.92 - 0.18 * warm, 0.82 - 0.32 * warm), F32)
+        if pf["atmo"][3] > 1.0:                                     # kalın bulut: ışık sarımsı ve dağınık
+            col = col * np.array(pf["atmo"][:3], F32) / 1.55
         self.sun_color = col * base * trans * M.smoothstep(-0.05, 0.08, elev) * (1.0 - self.sun_loss)
         d = self.day
-        self.sky_up = (np.array((0.42, 0.30, 0.22), F32) * (0.15 + 0.85 * d) * (1.0 + self.dust * 0.4)
-                       + np.array((0.010, 0.010, 0.018), F32))
-        self.sky_down = np.array((0.30, 0.15, 0.08), F32) * (0.1 + 0.6 * d) + np.array((0.004, 0.003, 0.004), F32)
-        self.phobos = self.moons.state["phobos"].dir
-        self.deimos = self.moons.state["deimos"].dir
-        # otomatik pozlama: gece daha uzun pozlama (insan gözü uyumu), gündüz sabit
-        self.exposure = 0.95 + 1.6 * (1.0 - d)
+        up, down = np.array(pf["up"], F32), np.array(pf["down"], F32)
+        k = base / 3.4                                              # ortam ışığı da ışınımla ölçeklenir
+        self.sky_up = (up * (0.15 + 0.85 * d) * (1.0 + dust * 0.4) * min(k, 1.6) + np.array((0.010, 0.010, 0.018), F32))
+        self.sky_down = down * (0.1 + 0.6 * d) * min(k, 1.6) + np.array((0.004, 0.003, 0.004), F32)
+        if pf["moons"]:
+            self.phobos = self.moons.state["phobos"].dir
+            self.deimos = self.moons.state["deimos"].dir
+        else:                                                       # Phobos/Deimos yalnız Mars göğünde
+            self.phobos = self.deimos = M.vec3(0, -1, 0)
+        # otomatik pozlama: gece daha uzun pozlama (insan gözü uyumu); parlak/sönük güneşte göz uyumu (kısmi)
+        comp = (590.0 / self.irradiance) ** 0.75                 # Mars'ta 1; gece yalnız göz uyumu kalır
+        self.exposure = (0.95 + 1.6 * (1.0 - d)) * (1.0 + (comp - 1.0) * d)
 
 
 class Sky:
@@ -90,10 +132,11 @@ class Sky:
         """Uydu, gök küresi ve nokta kaynak uniform'ları (çevre sondası da çağırır; orada points=False)."""
         p = self.prog
         from .moons import DISPLAY_SCALE, MOONS
+        show = getattr(env, "profile", PROFILES["mars"])["moons"]
         for k in ("phobos", "deimos"):
             st = env.moons.state[k]
-            p.set(f"u_{k}", tuple(st.dir))
-            p.set(f"u_{k}_r", float(st.radius * DISPLAY_SCALE))
+            p.set(f"u_{k}", tuple(st.dir) if show else (0.0, -1.0, 0.0))
+            p.set(f"u_{k}_r", float(st.radius * DISPLAY_SCALE) if show else 0.0)
             p.set(f"u_{k}_lit", float(st.lit))
             p.set(f"u_{k}_col", MOONS[k]["color"])
         p.set("u_sun_size", math.radians(0.35 / 2) * 1.8)          # biraz büyütülmüş: ekranda okunur
