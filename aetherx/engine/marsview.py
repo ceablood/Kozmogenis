@@ -141,6 +141,8 @@ class MarsView:
         pad = w.structure("pad")
         self.pad_xyz = (pad["x"] - 1.0, w.h(pad["x"], pad["z"]) + 0.35, pad["z"])
         self.rocket = MD.instantiate(MD.rocket(), res, L, root, self.pad_xyz)
+        from .cloth import Flag
+        self.flag = Flag(self, -4.5, 1.5, 6.0, 1.2)            # kontrol merkezi kapısının batısında
         from .plume import Plume
         noz = [(math.cos(i / 3 * math.tau) * 0.55, 0.4, math.sin(i / 3 * math.tau) * 0.55, 0.5) for i in range(3)]
         self.plume = Plume(self.ctx, res, noz + [(0.0, 0.25, 0.0, 0.58)])
@@ -309,6 +311,8 @@ class MarsView:
                                              drag=0.8, grav=0.0, spin=0.4, rng=self.particles.rng)
         self.particles.update(dt, self.cam.pos)
         self.meteors.update(dt, self.r.env)
+        wind = wt.wind_vec() if wt is not None else np.array((3.0, 0.0, 1.0), F32)
+        self.flag.update(dt, wind, self.cam.pos)
         self._update_spots(p, rv)
 
     # ------------------------------------------------------------ fenerler
@@ -437,6 +441,7 @@ class MarsView:
         try:
             self.particles.release()
             self.meteors.release()
+            self.flag.release()
             self.terrain.release()
             self.r.release()
             self.res.release_all()

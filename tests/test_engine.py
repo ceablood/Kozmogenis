@@ -152,6 +152,31 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ClothTest(unittest.TestCase):
+    def test_flag_geometry(self):
+        from aetherx.engine.cloth import turkish_flag
+        img = turkish_flag(120, ss=1)
+        self.assertEqual(img.shape, (120, 180, 3))
+        G = 120
+        white = img[..., 1] > 0.9
+        mid = white[G // 2]
+        # orta satırda beyaz: hilal (dış ay sol kenarı 0,283 G'de başlar) ve yıldız (merkezi ≈ 1,254 G)
+        xs = np.nonzero(mid[int(0.1 * G):])[0] + int(0.1 * G)
+        self.assertAlmostEqual(xs.min() / G, 1 / 30 + 0.5 - 0.25, delta=0.02)
+        self.assertTrue(white[G // 2, int(1.254 * G)])
+        self.assertFalse(white[G // 2, int(0.75 * G)])            # iç ayın içi kırmızı
+
+    def test_cloth_stable_in_wind(self):
+        from aetherx.engine.cloth import Cloth
+        c = Cloth(1.8, 1.2, 12, 8, pins=[j * 12 for j in range(8)] + list(range(1, 12)))
+        for _ in range(120):
+            c.step(1 / 60, (20.0, 0.0, 5.0))
+        self.assertTrue(np.all(np.isfinite(c.pos)))
+        st = np.linalg.norm(c.pos[c.cb] - c.pos[c.ca], axis=1) / c.rest_len
+        self.assertLess(st.max(), 1.25)                           # kumaş aşırı uzamıyor
+        self.assertGreater(np.abs(c.pos[:, 2]).max(), 0.01)       # rüzgâr gerçekten itiyor
+
+
 class CacheTest(unittest.TestCase):
     def test_roundtrip_and_invalidation(self):
         from aetherx.engine.cache import DiskCache
