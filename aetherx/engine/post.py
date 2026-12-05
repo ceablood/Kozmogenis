@@ -68,6 +68,7 @@ class PostFX:
         self.vol_tex = None                 # çizici her kare doldurur (volumetric.VolumetricLight)
         self.vol_ext = 0.35
         self.raw = False                    # termal görünüm: ton eşleme yok
+        self.wb = np.eye(3, dtype=np.float32)   # beyaz dengesi matrisi (colorimetry.py); birim = doğal renk
 
     # ------------------------------------------------------------ hedefler
     def _tex(self, size, comps=4, dtype="f2"):
@@ -168,7 +169,7 @@ class PostFX:
                    u_autoexp=ae if ae is not None else self.one, u_auto_on=1.0 if ae is not None else 0.0,
                    u_flare=flare if flare is not None else self.black, u_flare_k=self.flare.strength if flare is not None else 0.0,
                    u_vol=self.vol_tex if self.vol_tex is not None else self.one, u_vol_on=1.0 if self.vol_tex is not None else 0.0,
-                   u_vol_ext=self.vol_ext, u_raw=1.0 if self.raw else 0.0)
+                   u_vol_ext=self.vol_ext, u_raw=1.0 if self.raw else 0.0, u_wb=self.wb)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
                    u_on=1.0 if (self.fxaa and not self.taa.last_active) else 0.0)
         if self.debug_view:

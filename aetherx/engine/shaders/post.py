@@ -161,6 +161,7 @@ uniform float u_flare_k;
 uniform sampler2D u_vol;         // hacimsel ışık (volumetric.py): rgb saçılma, a geçirgenlik (yarım çözünürlük)
 uniform float u_vol_on;
 uniform float u_vol_ext;         // geçirgenliğin uygulanma payı (yüzeylerdeki hava perspektifiyle ikilenmesin)
+uniform mat3 u_wb;               // beyaz dengesi / kromatik uyarlama (colorimetry.py), doğrusal sRGB
 uniform float u_raw;             // termal görünüm: ton eşleme/derecelendirme yok, palet renkleri olduğu gibi
 void main() {
     vec3 c = texture(u_hdr, v_uv).rgb;
@@ -179,6 +180,7 @@ void main() {
     }
     c += texture(u_bloom, v_uv).rgb * u_bloom_k;
     c += texture(u_flare, v_uv).rgb * u_flare_k;
+    c = max(u_wb * c, vec3(0.0));
     float ex = u_exposure * mix(1.0, texture(u_autoexp, vec2(0.5)).r, u_auto_on);
     vec3 m = tonemap(c, ex);
     // renk derecelendirme: gölgelere hafif soğuk kaldırma, ışıklara sıcak kazanç (Mars sinematik görünümü)

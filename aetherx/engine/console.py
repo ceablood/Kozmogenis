@@ -31,6 +31,9 @@ Komutlar:
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
   panels [clean]        güneş paneli toz çarpanı, son temizlenme olayı; clean = elle temizlik (astronot fırçası)
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
+  wb [dogal|dunya|goz|K]  beyaz dengesi: doğal (Mars ışığı), dunya (D65'e tam Bradford uyarlaması), goz (CIECAM02
+                        kısmi uyarlama), K = elle renk sıcaklığı; argümansız: sahne ışığının renk sıcaklığı
+  seismo [test M km]    sismometre: son marsquake'ler (Mw, kaynak, S−P, yer hızı); test = elle olay (anında)
   rover                 teramekanik: zemin türü, tekerlek gömülmesi, patinaj, bu zeminde tırmanılabilir en dik eğim
   rec key|play [sn]|save ad|load ad|export [fps] [sn]|clear   kamera yolu kaydı (Catmull–Rom, sabit hız)
   sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
@@ -77,7 +80,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "rover", "rec", "clear"):
+                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -349,6 +352,32 @@ class Console:
         soil = tm.dominant_soil()
         self.out(f"{NAMES.get(soil, soil)} zeminde en dik tırmanış ≈ {max_grade(soil):.0f}° · eğim "
                  f"{math.degrees(v.vehicle.pitch):+.1f}°", "info")
+
+    def c_wb(self, mode=None):
+        v = self._need_view()
+        if mode is not None:
+            try:
+                v.wb.set(mode)
+            except ValueError as ex:
+                return self.err(str(ex))
+            v.wb.update(v.r.env, 1.0)
+        self.out(v.wb.describe(v.r.env), "info")
+
+    def c_seismo(self, action=None, mag=None, dist=None):
+        from .seismic import gr_rate
+        v = self._need_view()
+        sm = v.seismo
+        if action == "test":
+            sol = v.r.env.sol if v.r.env.sol is not None else 0
+            q = sm.make(sol, v.r.env.hour, float(mag) if mag else 3.0, float(dist) if dist else 1600.0)
+            sm.trigger(q, real_delay=False)
+            return self.out(f"olay tetiklendi: {q.describe()}")
+        self.out(f"Mw ≥ 3 beklenen: {gr_rate(3.0):.1f}/Mars yılı · Mw ≥ {sm.m_min:.0f}: "
+                 f"{sm.rate_per_sol():.3f}/sol · yolda {len(sm.pending)} dalga")
+        if not sm.log:
+            return self.out("henüz kayıt yok (çoğu olay yalnız sismometreyle görülür)", "info")
+        for q in sm.log[-6:]:
+            self.out(q.describe(), "info")
 
     def c_rec(self, action="key", a=None, b=None):
         v = self._need_view()

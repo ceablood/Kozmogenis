@@ -176,6 +176,7 @@ class ExploreScene(Scene):
             ("sky.bolide", events.on("sky.bolide", self._on_bolide)),
             ("sky.transit", events.on("sky.transit", self._on_transit)),
             ("sky.devil", events.on("sky.devil", self._on_devil)),
+            ("seismic.quake", events.on("seismic.quake", self._on_quake)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -219,6 +220,16 @@ class ExploreScene(Scene):
         """Koloniye yakın geçen toz şeytanı (devils.py; Perseverance Jezero'da öğle saatlerinde sık gözledi)."""
         txt = tr("Toz şeytanı yaklaşık {0} m ötede geçiyor (yükseklik ~{1} m).").format(ev["dist"], ev["height"])
         self.app.toast(txt, "orange", "warning")
+
+    def _on_quake(self, ev):
+        """Marsquake (seismic.py; InSight SEIS istatistikleri). Uzak olaylar hissedilmez, yalnız M ≥ 3 bildirilir."""
+        if not ev["felt"] and ev["mag"] < 3.0:
+            return
+        txt = tr("Sismometre: Mw {0} marsquake, {1} km ötede ({2}); S−P farkı {3} sn.").format(
+            i18n.num(ev["mag"], 1), ev["dist"], ev["source"], ev["s_p"])
+        if ev["felt"]:
+            txt += " " + tr("Zemin sarsıldı!")
+        self.app.toast(txt, "orange" if ev["felt"] else "cyan", "warning" if ev["felt"] else "info")
 
     def _on_transit(self, ev):
         """Phobos ya da Deimos Güneş'in önünden geçiyor (moons.py, gerçek yörünge geometrisi)."""

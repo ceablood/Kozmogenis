@@ -95,6 +95,12 @@ class MarsView:
         self.terra.on_slip = lambda s, soil: events.emit("rover.slip", slip=round(s, 2), soil=soil)
         from .saltation import Saltation
         self.saltation = Saltation()
+        from .colorimetry import WhiteBalance
+        self.wb = WhiteBalance()
+        from .seismic import Seismometer
+        self.seismo = Seismometer()
+        self.seismo.on_quake = lambda q: events.emit("seismic.quake", mag=round(q.mag, 1), dist=round(q.dist),
+                                                     source=q.source, felt=q.felt, s_p=round(q.s_minus_p))
         from .recorder import Recorder
         try:
             from ..config import SAVE_DIR
@@ -385,6 +391,11 @@ class MarsView:
                 self.saltation.emit(self.particles, (p.x, p.z), wt.wind_vec(), dt, self.terrain.height)
                 if self.terrain.tracks is not None:
                     self.terrain.tracks.erode(gh * 3600.0 / 60.0, self.saltation.erosion)   # oyun dakikası başına
+        self.r.post.wb = self.wb.update(self.r.env, dt)        # beyaz dengesi (colorimetry.py)
+        sol_now = self.r.env.sol                               # marsquake (seismic.py): S dalgası varınca
+        self.seismo.update(dt, gh if sol_now is not None else 0.0, sol_now or 0, hour_now)
+        if self.seismo.shake > 0.0:
+            self.cam.add_shake(self.seismo.shake * dt * 2.0)
         if wt is not None:
             self.particles.wind = wt.wind_vec() * 0.35          # ince atmosfer: parçacığa etkisi düşük
             self.dustcover.update(gh, wt.tau(), self.devils.devils, wt.wind_speed * (1.0 + 0.35 * wt.gust),

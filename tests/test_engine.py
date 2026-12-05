@@ -651,6 +651,55 @@ class RecorderTest(unittest.TestCase):
         np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
 
 
+class ColorimetryTest(unittest.TestCase):
+    def test_reference_values(self):
+        from aetherx.engine import colorimetry as C
+        # D65 beyazı sRGB'de (1,1,1); CCT ≈ 6504 K; Planck 6500 K ≈ D65'e yakın (Planck eğrisinin biraz altında)
+        x, y = C.rgb_to_xy((1.0, 1.0, 1.0))
+        self.assertAlmostEqual(x, 0.3127, places=3)
+        self.assertAlmostEqual(y, 0.3290, places=3)
+        self.assertAlmostEqual(C.cct(x, y), 6504, delta=15)
+        x, y = C.planck_xy(2856.0)                      # CIE A aydınlatıcısı: (0,4476, 0,4074)
+        self.assertAlmostEqual(x, 0.4476, delta=0.002)
+        self.assertAlmostEqual(y, 0.4074, delta=0.002)
+        self.assertAlmostEqual(C.cct(x, y), 2856, delta=10)
+        self.assertTrue(np.allclose(C.bradford_matrix(C.D65_XY), np.eye(3), atol=1e-5))
+        warm = np.array((1.0, 0.7, 0.45))
+        Mw = C.bradford_matrix(C.rgb_to_xy(warm))
+        out = Mw @ warm
+        self.assertAlmostEqual(out[0] / out[2], 1.0, delta=0.02)     # sıcak beyaz → nötr
+        self.assertTrue(np.allclose(C.bradford_matrix(C.rgb_to_xy(warm), D=0.0), np.eye(3), atol=1e-6))
+        self.assertGreater(C.degree_of_adaptation(2000.0), 0.95)
+        self.assertAlmostEqual(C.degree_of_adaptation(0.0), 1.0 - math.exp(-42.0 / 92.0) / 3.6, places=9)
+        self.assertLess(C.degree_of_adaptation(0.0), 0.83)           # CIECAM02: F = 1 için alt sınır ≈ 0,82
+
+
+class SeismicTest(unittest.TestCase):
+    def test_travel_times_and_rates(self):
+        from aetherx.engine.seismic import Quake, gr_rate, sample_magnitude, Seismometer
+        q = Quake(1, 12.0, 3.0, 1600.0, 30.0, "test")
+        self.assertAlmostEqual(q.s_minus_p, 1600.4 / 4.2 - 1600.4 / 7.5, delta=1.0)
+        self.assertTrue(150.0 < q.s_minus_p < 190.0)           # InSight Cerberus olaylarında gözlenen mertebe
+        self.assertFalse(q.felt)                                 # uzak olay hissedilmez
+        self.assertTrue(Quake(1, 12.0, 4.7, 50.0, 20.0, "t").felt)
+        self.assertAlmostEqual(gr_rate(4.0) / gr_rate(3.0), 0.1, places=6)   # b = 1
+        rng = np.random.default_rng(1)
+        ms = np.array([sample_magnitude(rng, 2.0) for _ in range(20000)])
+        self.assertTrue(ms.min() >= 2.0 and ms.max() <= 5.5)
+        frac = (ms >= 3.0).mean()
+        self.assertAlmostEqual(frac, 0.1, delta=0.01)            # Gutenberg–Richter oranı
+        sm = Seismometer(rng=np.random.default_rng(3))
+        got = []
+        sm.on_quake = got.append
+        for _ in range(200):                                    # 200 × 24,66 oyun saati ≈ 200 sol
+            sm.update(10_000.0, 24.66, 1, 12.0)
+        exp = sm.rate_per_sol() * 200
+        self.assertTrue(0.3 * exp < len(got) < 2.0 * exp + 3)
+        t, y = sm.trace(q)
+        i_p = int(q.t_p * 10)
+        self.assertGreater(np.abs(y[i_p:i_p + 50]).max(), 5 * np.abs(y[:i_p - 5]).max())
+
+
 class SaltationTest(unittest.TestCase):
     def test_threshold_and_hysteresis(self):
         from aetherx.engine.saltation import Saltation, fluid_threshold, white_flux, wind_at
@@ -1022,6 +1071,20 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(any("toz çarpanı" in ln for ln, _k in c.lines[-3:]))
         self.assertTrue(c.submit("rover"))
         self.assertTrue(any("tırmanış" in ln for ln, _k in c.lines[-2:]))
+        self.assertTrue(c.submit("seismo test 4.5 60"))
+        self.v.sync(0.05)
+        self.assertTrue(self.v.seismo.log and self.v.seismo.log[-1].felt)
+        self.assertTrue(c.submit("seismo"))
+        self.assertTrue(any("HİSSEDİLDİ" in ln for ln, _k in c.lines[-3:]), c.lines[-4:])
+        self.assertTrue(c.submit("wb dunya"))
+        self.assertTrue(any("D=1.00" in ln for ln, _k in c.lines[-2:]))
+        self.v.sync(0.05)
+        self.assertFalse(np.allclose(self.v.r.post.wb, np.eye(3)))
+        self.assertTrue(c.submit("wb 99"))
+        self.assertEqual(self.v.wb.mode, "dunya")                # geçersiz sıcaklık reddedildi
+        self.assertTrue(c.submit("wb dogal"))
+        self.v.sync(0.05)
+        self.assertTrue(np.allclose(self.v.r.post.wb, np.eye(3)))
         self.assertTrue(c.submit("rec key"))
         self.v.cam.pos = self.v.cam.pos + np.array((4.0, 0.0, 0.0), np.float32)
         self.assertTrue(c.submit("rec key"))
