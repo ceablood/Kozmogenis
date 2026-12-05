@@ -651,6 +651,33 @@ class RecorderTest(unittest.TestCase):
         np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
 
 
+class RadiationTest(unittest.TestCase):
+    def test_rates_and_shielding(self):
+        from aetherx.engine import radiation as R
+        self.assertAlmostEqual(R.gcr_rate(R.T_RAD), 0.64, places=9)          # RAD ölçümüne normalize
+        self.assertGreater(R.gcr_rate(R.SOLAR_MIN), R.gcr_rate(R.SOLAR_MIN + 5.5))   # minimumda GCR yüksek
+        self.assertAlmostEqual(R.solar_activity(R.SOLAR_MIN), 0.0, places=9)
+        ds = R.Dosimetry(rng=np.random.default_rng(0))
+        ds.set_time((2026.0 - 2000.0) * 365.25)
+        ds.update(R.SOL_HOURS * 100, {"dis": 0.0, "ic": 1.0})                # tek adımda 100 sol (olay olasılığı küçük)
+        days = 100 * R.EARTH_DAY_PER_SOL
+        self.assertAlmostEqual(ds.doses["ic"] / ds.doses["dis"], R.SHIELD_GCR, delta=0.05)
+        self.assertGreater(ds.doses["dis"], 0.5 * ds.rate * days)
+        got = []
+        ds.on_spe = got.append
+        e = ds.trigger_spe(R.SPE_2017)
+        before = dict(ds.doses)
+        for _ in range(100):
+            ds.update(1.0, {"dis": 0.0, "ic": 1.0})
+        self.assertEqual(got, [R.SPE_2017])
+        d_out = ds.doses["dis"] - before["dis"]
+        d_in = ds.doses["ic"] - before["ic"]
+        self.assertGreater(d_out, R.SPE_2017 * R.Q_SPE * 0.95)               # olay dozu neredeyse tamamen verildi
+        self.assertLess(d_in, d_out * 0.45)
+        self.assertIsNone(ds.spe)
+        self.assertGreater(ds.days_to_limit("ic", 1.0), ds.days_to_limit("dis"))
+
+
 class ColorimetryTest(unittest.TestCase):
     def test_reference_values(self):
         from aetherx.engine import colorimetry as C
@@ -1076,6 +1103,9 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(self.v.seismo.log and self.v.seismo.log[-1].felt)
         self.assertTrue(c.submit("seismo"))
         self.assertTrue(any("HİSSEDİLDİ" in ln for ln, _k in c.lines[-3:]), c.lines[-4:])
+        self.assertTrue(c.submit("dose spe"))
+        self.assertTrue(c.submit("dose"))
+        self.assertTrue(any("kariyer sınırı" in ln for ln, _k in c.lines[-3:]))
         self.assertTrue(c.submit("wb dunya"))
         self.assertTrue(any("D=1.00" in ln for ln, _k in c.lines[-2:]))
         self.v.sync(0.05)

@@ -177,6 +177,7 @@ class ExploreScene(Scene):
             ("sky.transit", events.on("sky.transit", self._on_transit)),
             ("sky.devil", events.on("sky.devil", self._on_devil)),
             ("seismic.quake", events.on("seismic.quake", self._on_quake)),
+            ("radiation.spe", events.on("radiation.spe", self._on_spe)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -220,6 +221,12 @@ class ExploreScene(Scene):
         """Koloniye yakın geçen toz şeytanı (devils.py; Perseverance Jezero'da öğle saatlerinde sık gözledi)."""
         txt = tr("Toz şeytanı yaklaşık {0} m ötede geçiyor (yükseklik ~{1} m).").format(ev["dist"], ev["height"])
         self.app.toast(txt, "orange", "warning")
+
+    def _on_spe(self, ev):
+        """Güneş parçacık olayı (radiation.py; Curiosity RAD ölçümlerine dayalı). Habitat dozu ~5 kat azaltır."""
+        txt = tr("Radyasyon uyarısı: güneş parçacık olayı başladı. Habitata girmek dozu azaltır.")
+        self.app.toast(txt, "orange", "warning")
+        self.app.audio.speak(txt)
 
     def _on_quake(self, ev):
         """Marsquake (seismic.py; InSight SEIS istatistikleri). Uzak olaylar hissedilmez, yalnız M ≥ 3 bildirilir."""

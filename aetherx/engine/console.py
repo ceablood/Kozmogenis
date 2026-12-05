@@ -33,6 +33,7 @@ Komutlar:
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
   wb [dogal|dunya|goz|K]  beyaz dengesi: doğal (Mars ışığı), dunya (D65'e tam Bradford uyarlaması), goz (CIECAM02
                         kısmi uyarlama), K = elle renk sıcaklığı; argümansız: sahne ışığının renk sıcaklığı
+  dose [spe]            radyasyon dozimetresi (Curiosity RAD temelli): GCR oranı, güneş olayı, birikim, kariyer sınırı
   seismo [test M km]    sismometre: son marsquake'ler (Mw, kaynak, S−P, yer hızı); test = elle olay (anında)
   rover                 teramekanik: zemin türü, tekerlek gömülmesi, patinaj, bu zeminde tırmanılabilir en dik eğim
   rec key|play [sn]|save ad|load ad|export [fps] [sn]|clear   kamera yolu kaydı (Catmull–Rom, sabit hız)
@@ -80,7 +81,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "clear"):
+                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -362,6 +363,20 @@ class Console:
                 return self.err(str(ex))
             v.wb.update(v.r.env, 1.0)
         self.out(v.wb.describe(v.r.env), "info")
+
+    def c_dose(self, action=None):
+        from .radiation import NPC_INDOOR
+        v = self._need_view()
+        ds = v.dosimetry
+        if action == "spe":
+            e = ds.trigger_spe()
+            return self.out(f"güneş parçacık olayı başladı: toplam ~{e.total:.3f} mGy (2017 olayı: 0,418 mGy)")
+        ds.set_time(v.r.env.clock.dtj if v.r.env.sol is not None else None)
+        for ln in ds.describe("oyuncu", 1.0 if v.interior is not None else 0.0).split("\n"):
+            self.out(ln, "info")
+        npc = [d for k, d in ds.doses.items() if k.startswith("npc")]
+        if npc:
+            self.out(f"NPC ortalaması {sum(npc) / len(npc):.2f} mSv (zamanın %{NPC_INDOOR * 100:.0f}'ı habitatta)", "info")
 
     def c_seismo(self, action=None, mag=None, dist=None):
         from .seismic import gr_rate

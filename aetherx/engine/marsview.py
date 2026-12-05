@@ -97,6 +97,9 @@ class MarsView:
         self.saltation = Saltation()
         from .colorimetry import WhiteBalance
         self.wb = WhiteBalance()
+        from .radiation import Dosimetry
+        self.dosimetry = Dosimetry()
+        self.dosimetry.on_spe = lambda mgy: events.emit("radiation.spe", mgy=round(mgy, 3))
         from .seismic import Seismometer
         self.seismo = Seismometer()
         self.seismo.on_quake = lambda q: events.emit("seismic.quake", mag=round(q.mag, 1), dist=round(q.dist),
@@ -392,6 +395,13 @@ class MarsView:
                 if self.terrain.tracks is not None:
                     self.terrain.tracks.erode(gh * 3600.0 / 60.0, self.saltation.erosion)   # oyun dakikası başına
         self.r.post.wb = self.wb.update(self.r.env, dt)        # beyaz dengesi (colorimetry.py)
+        if self.r.env.sol is not None and gh > 0.0:            # dozimetre (radiation.py): oyuncu + NPC'ler
+            from .radiation import NPC_INDOOR
+            self.dosimetry.set_time(self.r.env.clock.dtj)
+            people = {"oyuncu": 1.0 if self.interior is not None else 0.0}
+            for nid in self.npcs:
+                people[f"npc{nid}"] = NPC_INDOOR
+            self.dosimetry.update(gh, people)
         sol_now = self.r.env.sol                               # marsquake (seismic.py): S dalgası varınca
         self.seismo.update(dt, gh if sol_now is not None else 0.0, sol_now or 0, hour_now)
         if self.seismo.shake > 0.0:
