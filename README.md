@@ -12,6 +12,46 @@ Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 5.1 — Cüce gezegenler, yeni evrim varyasyonları, yaşam destekli koloniler, gelişmiş NOVA
+
+**Atlas:** CÜCE GEZEGENLER kategorisi eklendi: Ceres, Plüton, Haumea, Makemake, Eris ve 9 uyduları (Charon, Styx, Nix,
+Kerberos, Hydra, Namaka, Hiʻiaka, MK2, Dysnomia). Yörünge elemanları gerçek değerlerdir. Yalnız MK2'nin yörüngesi
+bilinmediği için tahmindir; bilgi metninde bu yazıyor.
+
+**Evrim (YAŞAM ekranı):**
+- **Beş uyarlama:** kriptobiyoz, UV pigmenti, sıcakkanlılık, biyolüminesans ve simbiyoz. Her birinin yararı ve
+  bedeli vardır; örneğin ışıma yalnız karanlık yaşam alanında işe yarar, sıcakkanlılık oksijen ister.
+- **Büyük geçişler:** yaşam alanı (sudan karaya, karadan havaya ya da yer altına) ve beslenme değişir (otçul →
+  hepçil → etçil). Geçişi boş nişler kolaylaştırır.
+- **Adaptif radyasyon:** türlerin ≥%40'ı bir adımda yok olursa hayatta kalanlar 500 bin yıl boyunca daha hızlı türleşir.
+- **Yakınsak evrim:** ataları farklı olan türler birbirine benzer biçimlere ulaşabilir.
+
+**Koloni yaşam desteği:** enerji, oksijen, su ve radyasyon dengesi eklendi.
+- **Yedi yeni bina:** güneş paneli, batarya, oksijen üretici, buz sondajı, sera, fisyon reaktörü ve radyasyon kalkanı.
+- **Krizler:** Mars'ta küresel toz fırtınası, güneş parçacık olayı, mikrometeoroit ve ekipman arızası. Arızalı binalar
+  ONAR düğmesiyle onarılır.
+- **Gerçek dayanaklar:**
+  - güneş ışınımı uzaklığın karesiyle azalır (Mars 0,43, Jüpiter 0,037);
+  - Ay gecesi 354 saat sürer;
+  - NASA Fission Surface Power hedefi 40 kW;
+  - bir insan günde 0,84 kg O₂ tüketir (NASA BVAD);
+  - MOXIE saatte 6–12 g O₂ üretti;
+  - yüzey dozu Ay'da 1,37 mSv/gün (Chang'e-4), Mars'ta 0,64 mSv/gün (RAD).
+- **Varsayımlar:** kriz olasılıkları ve bina verimleri oyun için seçilmiştir. Hepsi `aetherx/colony_life.py`
+  başlığında listelidir.
+
+**NOVA:**
+- **Yeni cisimler:** Haumea, Makemake, Eris ve Charon (5 dilde). g ve kaçış hızı kütle ve yarıçaptan hesaplandı.
+- **Uydu sayıları** Atlas ile aynı: Jüpiter 115, Satürn 293, Uranüs 29.
+- **Koloni sorularında** enerji, oksijen, su, doz, kriz ve arıza durumunu söyler ve ne yapılacağını önerir.
+- **Yeni kavramlar:** evrim ve cüce gezegen.
+- **Ruh hâli:** koloni krizlerinde endişelenir, onarımda rahatlar.
+
+**Optimizasyon:**
+- **Evrim adımı:** 1.500 türlük bir dünyada adım ~%35 hızlandı. Aynı tohumla sonuçlar birebir aynı kalır.
+- **Zaman çizelgesi:** darboğaz yalnız girişte bir kez yazılır. Kayıt 4.000 ile sınırlıdır; gerçek tarih ve köken
+  kayıtları her zaman kalır.
+
 ## Sürüm 5.0 — Yeni GPU motoru (15.007 satır)
 
 Mars kolonisi artık ekran kartında çizilir: OpenGL 3.3, moderngl. Motorun kodu `aetherx/engine/` klasöründe; 75 dosya,

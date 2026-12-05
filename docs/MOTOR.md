@@ -87,7 +87,7 @@ listesi `help` ile alınır. Bazıları:
 SDL_VIDEODRIVER=dummy python3 -m unittest discover -s tests
 ```
 
-173 test var. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
+205 test var. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
 
 ## Dürüst sınırlar
 
