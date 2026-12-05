@@ -23,6 +23,9 @@ class PostFX:
         self.p_up = g("up", P.QUAD_VS, P.UP_FS)
         self.p_comp = g("composite", P.QUAD_VS, P.COMPOSITE_FS)
         self.p_fxaa = g("fxaa", P.QUAD_VS, P.FXAA_FS)
+        self.p_debug = g("debugview", P.QUAD_VS, P.DEBUG_FS)
+        self.debug_view = None             # konsol: None | "depth" | "ao" | "bloom" | "shadow" | "lum" | "rays"
+        self.shadow_tex = None
         self.p_blit = g("blit", P.QUAD_VS, P.BLIT_FS)
         self.p_rays = g("godrays", P.QUAD_VS, P.GODRAY_FS)
         self.p_dof = g("dof", P.QUAD_VS, P.DOF_FS)
@@ -136,6 +139,25 @@ class PostFX:
                    u_gain=self.gain, u_time=time, u_rays=self.ray_tex, u_rays_on=1.0 if rays_on else 0.0)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
                    u_on=1.0 if self.fxaa else 0.0)
+        if self.debug_view:
+            self._debug(hdr, depth, target_fb, target_size, rays_on)
+
+    DEBUG_MODES = {"depth": 1, "ao": 2, "bloom": 3, "shadow": 4, "lum": 5, "rays": 6}
+
+    def _debug(self, hdr, depth, target_fb, target_size, rays_on):
+        mode = self.DEBUG_MODES.get(self.debug_view)
+        src = {"depth": depth, "ao": self.ao, "bloom": self.chain[0][0], "shadow": self.shadow_tex, "lum": hdr,
+               "rays": self.ray_tex if rays_on else None}.get(self.debug_view)
+        if mode is None or src is None:
+            return
+        cmp = None
+        if self.debug_view == "shadow":                         # gölge atlası karşılaştırmalı: geçici kapat
+            cmp = src.compare_func
+            src.compare_func = ""
+        self._pass(self.p_debug, target_fb, target_size, u_src=src, u_mode=mode, u_near_far=self.near_far,
+                   u_exposure=self.exposure)
+        if cmp is not None:
+            src.compare_func = cmp
 
     def release(self):
         for t, fb in self.targets:

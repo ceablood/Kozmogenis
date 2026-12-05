@@ -1,0 +1,339 @@
+# -*- coding: utf-8 -*-
+"""
+MOTOR KONSOLU (geliştirici / meraklı oyuncu)
+Keşif ekranında F10 (ya da ` tuşu) ile açılır. Komutlar motorun gerçek düğmelerine bağlıdır; her komut ne yaptığını
+ve sonucunu yazar. Oyun ilerlemesine (para, puan, görev) dokunan komut YOKTUR — yalnız görüntü, zaman ve hava
+gözlemi içindir. Komut geçmişi (yukarı/aşağı ok), Tab ile tamamlama, PgUp/PgDn kaydırma.
+
+Komutlar:
+  help [komut]          komut listesi / ayrıntı
+  stats                 çizim çağrısı, üçgen, ayıklanan nesne, ışık, geçiş süreleri, çözünürlük
+  prof [on|off]         CPU/GPU zamanlama katmanı (GPU zaman sorguları; açıkken küçük bir ek yük vardır)
+  gfx [anahtar [değer]] 3B MOTOR ayarlarını oku/yaz (ayarlar sayfasındakilerle aynı anahtarlar)
+  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays
+  wire                  tel kafes çizimi aç/kapa
+  time [saat|off]       gökyüzü saatini geçici olarak sabitle (oyun saati değişmez)
+  weather [durum]       hava durumunu göster / zorla (clear, hazy, regional, global, auto)
+  meteor [bolid]        göğe bir meteor (ya da bolid) gönder
+  drone                 keşif dronunu hemen kaldır
+  fov [derece]          görüş açısı
+  ev [değer]            pozlama düzeltmesi (EV)
+  tp x z                oyuncuyu ışınla (yalnız boş zemine)
+  cache [clear]         disk önbelleği durumu / temizle
+  lights                bu karedeki yerel ışıklar
+  shot                  ekran görüntüsünü kaydet
+  clear                 konsolu temizle
+"""
+import math
+import os
+
+GFX_KEYS = ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
+            "gpu_particles", "gpu_interiors")
+VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays")
+WEATHER = ("clear", "hazy", "regional", "global", "auto")
+
+
+def _parse(v):
+    lv = v.lower()
+    if lv in ("on", "açık", "acik", "true", "1", "evet"):
+        return True
+    if lv in ("off", "kapalı", "kapali", "false", "0", "hayır", "hayir"):
+        return False
+    if lv in ("auto", "oto"):
+        return "auto"
+    try:
+        f = float(v.replace(",", "."))
+        return int(f) if f.is_integer() and "." not in v and "," not in v else f
+    except ValueError:
+        return v
+
+
+class Console:
+    MAX_LINES = 400
+
+    def __init__(self, view=None, explore=None, settings=None):
+        self.view = view
+        self.ex = explore
+        self.settings = settings         # get/set ile modül (aetherx.settings) ya da sözlük benzeri
+        self.open = False
+        self.text = ""
+        self.lines = [("Kozmogenis motor konsolu — 'help' yaz.", "info")]
+        self.history = []
+        self.hpos = None
+        self.scroll = 0
+        self.cmds = {}
+        for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
+                     "tp", "cache", "lights", "shot", "clear"):
+            self.cmds[name] = getattr(self, "c_" + name)
+
+    # ------------------------------------------------------------ çıktı
+    def out(self, s, kind="ok"):
+        for ln in str(s).split("\n"):
+            self.lines.append((ln, kind))
+        self.lines = self.lines[-self.MAX_LINES:]
+        self.scroll = 0
+
+    def err(self, s):
+        self.out(s, "err")
+
+    # ------------------------------------------------------------ giriş
+    def toggle(self):
+        self.open = not self.open
+        return self.open
+
+    def complete(self):
+        parts = self.text.split(" ")
+        if len(parts) == 1:
+            pool = sorted(self.cmds)
+        elif parts[0] == "gfx" and len(parts) == 2:
+            pool = list(GFX_KEYS)
+        elif parts[0] == "view" and len(parts) == 2:
+            pool = list(VIEWS)
+        elif parts[0] == "weather" and len(parts) == 2:
+            pool = list(WEATHER)
+        else:
+            return
+        cand = [c for c in pool if c.startswith(parts[-1])]
+        if len(cand) == 1:
+            parts[-1] = cand[0]
+            self.text = " ".join(parts) + " "
+        elif cand:
+            self.out("  ".join(cand), "info")
+
+    def history_step(self, d):
+        if not self.history:
+            return
+        if self.hpos is None:
+            self.hpos = len(self.history)
+        self.hpos = max(0, min(len(self.history), self.hpos + d))
+        self.text = self.history[self.hpos] if self.hpos < len(self.history) else ""
+
+    def submit(self, line=None):
+        line = (self.text if line is None else line).strip()
+        self.text = ""
+        self.hpos = None
+        if not line:
+            return None
+        self.history.append(line)
+        self.history = self.history[-100:]
+        self.out("> " + line, "cmd")
+        name, *args = line.split()
+        fn = self.cmds.get(name.lower())
+        if fn is None:
+            self.err(f"bilinmeyen komut: {name} (help)")
+            return False
+        try:
+            fn(*args)
+            return True
+        except TypeError:
+            self.err(f"kullanım hatası — 'help {name}'")
+        except Exception as ex:                       # konsol oyunu düşürmemeli
+            self.err(f"hata: {ex}")
+        return False
+
+    # ------------------------------------------------------------ yardımcılar
+    def _need_view(self):
+        if self.view is None:
+            raise RuntimeError("GPU görünümü yok (yazılım çizici çalışıyor)")
+        return self.view
+
+    def _set(self, k, v):
+        if self.settings is None:
+            raise RuntimeError("ayar deposu yok")
+        self.settings.set(k, v)
+
+    def _get(self, k):
+        from .gfxconfig import DEFAULTS
+        if self.settings is None:
+            return DEFAULTS[k]
+        v = self.settings.get(k)
+        return DEFAULTS[k] if v is None else v
+
+    # ------------------------------------------------------------ komutlar
+    def c_help(self, name=None):
+        doc = __doc__.split("Komutlar:")[1]
+        rows = [r for r in doc.strip("\n").split("\n") if r.strip()]
+        if name:
+            rows = [r for r in rows if r.strip().startswith(name)]
+            if not rows:
+                return self.err(f"böyle bir komut yok: {name}")
+        for r in rows:
+            self.out(r.rstrip(), "info")
+
+    def c_stats(self):
+        v = self._need_view()
+        st = v.r.stats or {}
+        tri = f"{st.get('triangles', 0):,}".replace(",", ".")
+        self.out(f"çizim çağrısı {st.get('draw_calls', 0)} · üçgen {tri} · "
+                 f"düğüm {st.get('nodes', 0)} (çizilen {st.get('drawn', 0)}, ayıklanan {st.get('culled', 0)})")
+        self.out(f"örnek {st.get('instances', 0)} · ışık {st.get('lights', 0)} · spot {len(v.r.spots)} · "
+                 f"çözünürlük {st.get('res')} (ölçek {v.r.render_scale:.2f})")
+        self.out(f"işlemci: gölge {st.get('ms_shadow', 0):.1f} ms · sahne {st.get('ms_scene', 0):.1f} ms · "
+                 f"son işlem {st.get('ms_post', 0):.1f} ms")
+        ts = getattr(v.terrain, "stats", {})
+        if ts:
+            self.out(f"arazi yamaları {ts.get('patches', 0)} · parçacık çarpanı {v.particles.k:.2f}")
+
+    def c_prof(self, state=None):
+        v = self._need_view()
+        on = (not v.profiling) if state is None else bool(_parse(state))
+        v.set_profiling(on)
+        self.out("profil katmanı " + ("açık" if on else "kapalı") +
+                 ("" if not on or v.prof.gpu_ok else " (GPU zaman sorgusu desteklenmiyor: yalnız işlemci süreleri)"))
+
+    def c_gfx(self, key=None, val=None):
+        if key is None:
+            for k in GFX_KEYS:
+                self.out(f"{k:14s} = {self._get(k)}")
+            return
+        if key not in GFX_KEYS:
+            k2 = "gpu_" + key
+            if k2 not in GFX_KEYS:
+                return self.err(f"bilinmeyen ayar: {key}")
+            key = k2
+        if val is None:
+            return self.out(f"{key} = {self._get(key)}")
+        v = _parse(val)
+        self._set(key, v)
+        self.out(f"{key} ← {v}")
+
+    def c_view(self, name="normal"):
+        v = self._need_view()
+        if name not in VIEWS:
+            return self.err("görünümler: " + ", ".join(VIEWS))
+        v.r.post.debug_view = None if name == "normal" else name
+        self.out(f"görünüm: {name}")
+
+    def c_wire(self):
+        v = self._need_view()
+        v.wireframe = not v.wireframe
+        self.out("tel kafes " + ("açık" if v.wireframe else "kapalı"))
+
+    def c_time(self, h=None):
+        v = self._need_view()
+        if h is None:
+            cur = v.hour_override if v.hour_override is not None else (self.ex.hour() if self.ex else 0)
+            return self.out(f"gök saati {cur:.2f}" + (" (sabit)" if v.hour_override is not None else ""))
+        if h.lower() in ("off", "kapalı", "kapali"):
+            v.hour_override = None
+            return self.out("gök saati oyun saatine döndü")
+        x = float(h.replace(",", ".")) % 24.0
+        v.hour_override = x
+        self.out(f"gök saati {x:.2f}'e sabitlendi (oyun saati değişmedi)")
+
+    def c_weather(self, state=None):
+        wt = getattr(self.ex, "weather", None)
+        if wt is None:
+            return self.err("hava modülü yok")
+        if state is None:
+            return self.out(f"hava {wt.state} · τ {wt.tau():.2f} · rüzgâr {wt.wind_speed:.1f} m/s · kırağı {wt.frost:.2f}")
+        if state == "auto":
+            wt.forced = None
+            return self.out("hava kendi döngüsüne bırakıldı")
+        if state not in WEATHER:
+            return self.err("durumlar: " + ", ".join(WEATHER))
+        wt.force(state)
+        self.out(f"hava → {state}")
+
+    def c_meteor(self, kind=None):
+        v = self._need_view()
+        m = v.meteors.spawn(bolide=(kind in ("bolid", "bolide")))
+        self.out(f"{'bolid' if m.bolide else 'meteor'} gönderildi · Mars giriş hızı {m.v_kms:.1f} km/s "
+                 f"(yalnız gece görünür)")
+
+    def c_drone(self):
+        v = self._need_view()
+        d = v.props.drone
+        if d.state != "charge":
+            return self.out(f"dron zaten uçuşta ({d.state})")
+        d.timer = 0.0
+        self.out("dron kalkışa hazır")
+
+    def c_fov(self, deg=None):
+        v = self._need_view()
+        if deg is None:
+            return self.out(f"görüş açısı {v.fov_override or v.cam.fov:.0f}°")
+        f = max(20.0, min(110.0, float(deg)))
+        v.fov_override = f
+        self.out(f"görüş açısı {f:.0f}°")
+
+    def c_ev(self, val=None):
+        v = self._need_view()
+        if val is None:
+            return self.out(f"pozlama düzeltmesi {v.ev_bias:+.2f} EV")
+        v.ev_bias = max(-4.0, min(4.0, float(val.replace(",", "."))))
+        self.out(f"pozlama düzeltmesi {v.ev_bias:+.2f} EV")
+
+    def c_tp(self, x, z):
+        p = getattr(self.ex, "player", None)
+        if p is None:
+            return self.err("oyuncu yok")
+        x, z = float(x), float(z)
+        if p.blocked(x, z):
+            return self.err("orası dolu (yapı/kaya) ya da sınırın dışında")
+        p.x, p.z = x, z
+        p.y = self.ex.world.h(x, z)
+        self.out(f"ışınlandı: ({x:.1f}, {z:.1f}), yükseklik {p.y:.2f} m")
+
+    def c_cache(self, action=None):
+        from . import cache
+        c = cache.get()
+        if action == "clear":
+            return self.out(f"{c.clear()} dosya silindi")
+        self.out(f"önbellek {c.folder}\n  {c.size_mb():.1f} MB · bu oturum isabet {c.hits}, ıska {c.misses}"
+                 + ("" if c.enabled else " · KAPALI"))
+
+    def c_lights(self):
+        v = self._need_view()
+        ls = getattr(v.r, "lights", [])
+        self.out(f"{len(ls)} nokta ışık, {len(v.r.spots)} spot")
+        for d, p, c, r in ls[:16]:
+            self.out(f"  ({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f})  yarıçap {r:.0f} m  şiddet {max(c):.1f}  kameraya {d:.0f} m")
+
+    def c_shot(self):
+        v = self._need_view()
+        from ..config import SAVE_DIR
+        p = v.save_photo(str(SAVE_DIR / "fotograflar"))
+        self.out(f"kaydedildi: {os.path.basename(p)}" if p else "kaydedilemedi")
+
+    def c_clear(self):
+        self.lines = []
+
+    # ------------------------------------------------------------ çizim (pygame yüzeyi)
+    COLORS = {"ok": (220, 226, 235), "info": (150, 200, 255), "err": (255, 120, 110), "cmd": (255, 210, 120)}
+
+    def draw(self, surf, font, overlay=None):
+        """font(size) -> pygame.font.Font. overlay: ek satırlar (profil katmanı)."""
+        import pygame
+        W, H = surf.get_size()
+        h = int(H * 0.42)
+        bg = pygame.Surface((W, h), pygame.SRCALPHA)
+        bg.fill((8, 10, 16, 215))
+        surf.blit(bg, (0, 0))
+        pygame.draw.line(surf, (255, 140, 60), (0, h), (W, h), 2)
+        f = font(15)
+        lh = f.get_linesize()
+        y = h - 34
+        txt = f.render("> " + self.text + ("_" if (pygame.time.get_ticks() // 500) % 2 == 0 else " "), True, (255, 230, 170))
+        surf.blit(txt, (14, y + 6))
+        rows = self.lines[:len(self.lines) - self.scroll] if self.scroll else self.lines
+        for s, kind in reversed(rows):
+            y -= lh
+            if y < 6:
+                break
+            surf.blit(f.render(s, True, self.COLORS.get(kind, (220, 220, 220))), (14, y))
+        if overlay:
+            self.draw_overlay(surf, font, overlay, h + 8)
+
+    @staticmethod
+    def draw_overlay(surf, font, lines, y0=8):
+        import pygame
+        f = font(14)
+        lh = f.get_linesize()
+        w = max(f.size(s)[0] for s in lines) + 20
+        W = surf.get_width()
+        bg = pygame.Surface((w, lh * len(lines) + 12), pygame.SRCALPHA)
+        bg.fill((8, 10, 16, 190))
+        surf.blit(bg, (W - w - 12, y0))
+        for i, s in enumerate(lines):
+            surf.blit(f.render(s, True, (170, 255, 190)), (W - w - 2, y0 + 6 + i * lh))

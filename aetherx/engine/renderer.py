@@ -49,6 +49,21 @@ class FullscreenQuad:
         self.vbo.release()
 
 
+class _NullSection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+_NULL = _NullSection()
+
+
+def _null_section(_name):
+    return _NULL
+
+
 class Renderer:
     def __init__(self, ctx, res, quality="high"):
         self.ctx = ctx
@@ -68,6 +83,8 @@ class Renderer:
         self.render_scale = RENDER_SCALE.get(quality, 1.0)
         self.extras = []                     # arazi, parçacıklar…
         self.spots = []                      # spot ışıklar (her kare MarsView doldurur)
+        self.wireframe = False               # konsol: tel kafes (yalnız sahne geçişi)
+        self.prof = None                     # Profiler: açıkken geçişler CPU/GPU zamanlanır
         self.lights = []
         self.stats = {}
         self._frame = {}
@@ -89,6 +106,9 @@ class Renderer:
         self.hdr.repeat_x = self.hdr.repeat_y = False
         self.depth = self.ctx.depth_texture((w, h))
         self.depth.repeat_x = self.depth.repeat_y = False
+        # moderngl derinlik dokularını karşılaştırma kipiyle ("<=") oluşturur; SSAO, ışık hüzmesi ve alan derinliği
+        # gölgelendiricileri derinliği sayı olarak okur (sampler2D) — karşılaştırma açıkken okunan değer tanımsızdır.
+        self.depth.compare_func = ""
         self.fbo = self.ctx.framebuffer(color_attachments=[self.hdr], depth_attachment=self.depth)
 
     # ------------------------------------------------------------ kare uniform'ları
@@ -160,7 +180,27 @@ class Renderer:
         else:
             self.probe.update(env)
         frustum = M.Frustum(vp)
+        sec = self.prof.section if self.prof is not None else _null_section
         # 1) gölgeler
+        with sec("gölge"):
+            self._shadow_pass(scene, cam, env, indoor)
+        t1 = time.perf_counter()
+        # 2) sahne
+        with sec("sahne"):
+            dc, tris = self._scene_pass(scene, cam, env, frustum, indoor)
+        t2 = time.perf_counter()
+        # 3) son işlem
+        with sec("son işlem"):
+            self._post_pass(cam, env, vp, proj, target_fb, target_size, flip, indoor)
+        t3 = time.perf_counter()
+        st = dict(scene.stats)
+        st.update(draw_calls=dc, triangles=tris, ms_shadow=(t1 - t0) * 1000, ms_scene=(t2 - t1) * 1000,
+                  ms_post=(t3 - t2) * 1000, res=self.size)
+        self.stats = st
+        return st
+
+    def _shadow_pass(self, scene, cam, env, indoor):
+        ctx = self.ctx
         if indoor is None and self.shadows.enabled and env.day > 0.02:
             self.shadows.compute(cam, env.sun_dir)
 
@@ -173,8 +213,9 @@ class Renderer:
                     for c in range(self.shadows.n):
                         ctx.viewport = (c * self.shadows.size, 0, self.shadows.size, self.shadows.size)
                         ex.draw_shadow(self, self.shadows.mats[c], self.shadows.frusta[c])
-        t1 = time.perf_counter()
-        # 2) sahne
+
+    def _scene_pass(self, scene, cam, env, frustum, indoor):
+        ctx = self.ctx
         opaque, transparent, inst, lights = scene.collect(frustum, cam.pos, self.view_dist, env.time)
         for ex in (self.extras if indoor is None else ()):            # alev gibi geçici ışıklar en öne
             fl = getattr(ex, "frame_light", None)
@@ -185,6 +226,7 @@ class Renderer:
         self.fbo.use()
         ctx.viewport = (0, 0, *self.size)
         self.fbo.clear(0.0, 0.0, 0.0, 1.0, depth=1.0)
+        ctx.wireframe = self.wireframe
         ctx.enable(ctx.DEPTH_TEST)
         ctx.enable(ctx.CULL_FACE)
         ctx.cull_face = "back"
@@ -238,8 +280,10 @@ class Renderer:
         for ex in extras:
             if hasattr(ex, "draw_transparent"):
                 ex.draw_transparent(self)
-        t2 = time.perf_counter()
-        # 3) son işlem
+        ctx.wireframe = False
+        return dc, tris
+
+    def _post_pass(self, cam, env, vp, proj, target_fb, target_size, flip, indoor):
         self.post.exposure = (env.exposure if indoor is None else indoor.get("exposure", 1.2)) * (2.0 ** self.exposure_ev)
         self.post.near_far = (cam.near, cam.far)
         sun_uv = None
@@ -249,13 +293,8 @@ class Renderer:
                 sun_uv = (float(pc[0] / pc[3] * 0.5 + 0.5), float(pc[1] / pc[3] * 0.5 + 0.5))
         self.post.sun_uv = sun_uv
         self.post.rays_k = 0.0 if indoor is not None else env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
+        self.post.shadow_tex = self.shadows.tex
         self.post.run(self.hdr, self.depth, proj, target_fb, target_size, env.time, flip)
-        t3 = time.perf_counter()
-        st = dict(scene.stats)
-        st.update(draw_calls=dc, triangles=tris, ms_shadow=(t1 - t0) * 1000, ms_scene=(t2 - t1) * 1000,
-                  ms_post=(t3 - t2) * 1000, res=self.size)
-        self.stats = st
-        return st
 
     def release(self):
         for o in (self.fbo, self.hdr, self.depth):

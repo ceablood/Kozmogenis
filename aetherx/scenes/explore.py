@@ -252,7 +252,45 @@ class ExploreScene(Scene):
     @property
     def freeze_game(self):
         g = getattr(self, "gpu", None)
-        return bool(g is not None and g.photo.active)
+        con = getattr(self, "console", None)
+        return bool(g is not None and g.photo.active) or bool(con is not None and con.open)   # konsolda oyun durur
+
+    def _console(self):
+        con = getattr(self, "console", None)
+        if con is None:
+            from ..engine.console import Console
+            from .. import settings as SET_
+            con = self.console = Console(getattr(self, "gpu", None), self, SET_)
+        con.view = getattr(self, "gpu", None)
+        return con
+
+    def _console_event(self, e):
+        """Konsol açıkken bütün klavye girdisi konsola gider."""
+        con = self.console
+        if e.type == pygame.TEXTINPUT:
+            if e.text not in "`\"":
+                con.text += e.text
+            return True
+        if e.type != pygame.KEYDOWN:
+            return e.type in (pygame.KEYUP,)
+        k = e.key
+        if k in (pygame.K_ESCAPE, pygame.K_F10, pygame.K_BACKQUOTE):
+            con.open = False
+        elif k in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            con.submit()
+        elif k == pygame.K_BACKSPACE:
+            con.text = con.text[:-1]
+        elif k == pygame.K_UP:
+            con.history_step(-1)
+        elif k == pygame.K_DOWN:
+            con.history_step(1)
+        elif k == pygame.K_TAB:
+            con.complete()
+        elif k == pygame.K_PAGEUP:
+            con.scroll = min(len(con.lines) - 1, con.scroll + 8)
+        elif k == pygame.K_PAGEDOWN:
+            con.scroll = max(0, con.scroll - 8)
+        return True
 
     def _photo_key(self, e):
         g = self.gpu
@@ -286,6 +324,12 @@ class ExploreScene(Scene):
 
     def handle(self, e):
         g = getattr(self, "gpu", None)
+        con = getattr(self, "console", None)
+        if con is not None and con.open:
+            return self._console_event(e)
+        if e.type == pygame.KEYDOWN and e.key in (pygame.K_F10, pygame.K_BACKQUOTE) and not (g is not None and g.photo.active):
+            self._console().toggle()
+            return True
         if g is not None and g.photo.active:
             if e.type == pygame.KEYDOWN:
                 return self._photo_key(e)
@@ -889,6 +933,7 @@ class ExploreScene(Scene):
                 if self.gpu.interior is not None:           # iç mekân: dış dünya etiketleri çizilmez
                     surf.fill((0, 0, 0, 0))
                     self.draw_widgets(surf)
+                    self._draw_console(surf)
                     return
                 self.r.last = self.gpu.last                 # HUD etiketleri GPU kamerasıyla hizalı
                 surf.fill((0, 0, 0, 0))                     # 3B görüntü arayüzün altında (bindirme)
@@ -904,6 +949,18 @@ class ExploreScene(Scene):
             self.r.draw(surf, rect, self.hour(), self.dynamic_packs(), ao_dyn=self.ao_items())
         self.draw_hud(surf)
         self.draw_widgets(surf)
+        self._draw_console(surf)
+
+    def _draw_console(self, surf):
+        con = getattr(self, "console", None)
+        g = getattr(self, "gpu", None)
+        prof = g.prof.lines() if g is not None and g.profiling else None
+        from ..ui import font
+        if con is not None and con.open:
+            con.draw(surf, font, prof)
+        elif prof:
+            from ..engine.console import Console
+            Console.draw_overlay(surf, font, prof, TOPBAR_H + 8)
 
     def draw_hud(self, surf):
         # sol üst: başlık + gerçek koşullar

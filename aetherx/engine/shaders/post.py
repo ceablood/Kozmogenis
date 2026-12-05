@@ -207,6 +207,43 @@ uniform float u_flip;
 void main() { f_color = texture(u_src, u_flip > 0.5 ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv); }
 """
 
+# Hata ayıklama görünümü (konsol: "view <ad>"): ara tamponlardan birini ekrana basar.
+#  mode 1 derinlik (doğrusal, 0 yakın .. 1 uzak; log ölçek), 2 SSAO, 3 bloom (ton eşlemeli), 4 gölge atlası,
+#  5 parlaklık (sahte renk: mavi koyu .. kırmızı parlak; EV adımları), 6 ışık hüzmesi maskesi
+DEBUG_FS = r"""
+#include "common"
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform int u_mode;
+uniform vec2 u_near_far;
+uniform float u_exposure;
+vec3 heat(float x) {
+    x = clamp(x, 0.0, 1.0);
+    return clamp(vec3(1.5 - abs(4.0 * x - 3.0), 1.5 - abs(4.0 * x - 2.0), 1.5 - abs(4.0 * x - 1.0)), 0.0, 1.0);
+}
+void main() {
+    vec4 t = texture(u_src, v_uv);
+    vec3 c;
+    if (u_mode == 1) {
+        float z = linearize_depth(t.r, u_near_far.x, u_near_far.y);
+        c = vec3(log(1.0 + z) / log(1.0 + u_near_far.y));
+    } else if (u_mode == 2) {
+        c = vec3(t.r);
+    } else if (u_mode == 3) {
+        c = t.rgb / (1.0 + t.rgb);
+    } else if (u_mode == 4) {
+        c = vec3(t.r);                                   // ortografik: doğrusal derinlik
+    } else if (u_mode == 5) {
+        float ev = log2(max(luma(t.rgb) * u_exposure, 1e-4));
+        c = heat((ev + 6.0) / 10.0);
+    } else {
+        c = t.rgb;
+    }
+    f_color = vec4(c, 1.0);
+}
+"""
+
 GODRAY_FS = r"""
 // Güneş ışınları (crepuscular rays): gökyüzü maskesi güneşin ekran konumuna doğru ışınsal bulanıklaştırılır.
 // Mars'ta tozlu havada gün doğumu/batımında belirgindir. Maske: derinlik = 1 olan (gökyüzü) pikseller.

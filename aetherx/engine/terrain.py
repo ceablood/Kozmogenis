@@ -129,7 +129,8 @@ class Terrain:
         import moderngl
         self.ctx, self.res, self.world = ctx, res, world
         self.quality = quality
-        H = build_heightmap(world)
+        from . import cache
+        H = cache.heightmap(world, build_heightmap)
         self.H = H
         self.hm_tex = ctx.texture((RES, RES), 1, H.tobytes(), dtype="f4")
         self.hm_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)

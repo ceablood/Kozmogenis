@@ -10,6 +10,9 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+import tempfile                                  # noqa: E402
+_TMP_CACHE = tempfile.mkdtemp(prefix="aetherx_cache_")
+os.environ["AETHERX_CACHE"] = _TMP_CACHE         # testler oyuncunun önbelleğine yazmaz
 
 from aetherx.engine import glmath as M          # noqa: E402
 from aetherx.engine import mesh as MS           # noqa: E402
@@ -149,6 +152,27 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class CacheTest(unittest.TestCase):
+    def test_roundtrip_and_invalidation(self):
+        from aetherx.engine.cache import DiskCache
+        c = DiskCache(tempfile.mkdtemp(prefix="aetherx_c2_"))
+        calls = []
+
+        def gen(n=4):
+            calls.append(n)
+            return np.arange(n, dtype=np.float32)
+        pack = lambda a: {"a": a}
+        unpack = lambda d: d["a"]
+        a = c.get_or_make("t", gen, {"n": 5}, pack, unpack)
+        b = c.get_or_make("t", gen, {"n": 5}, pack, unpack)
+        self.assertEqual(calls, [5])                     # ikincisi diskten
+        np.testing.assert_array_equal(a, b)
+        c.get_or_make("t", gen, {"n": 6}, pack, unpack)  # parametre değişti -> yeni üretim
+        self.assertEqual(calls, [5, 6])
+        self.assertEqual((c.hits, c.misses), (1, 2))
+        self.assertEqual(c.clear(), 2)
+
+
 class FakeExplore:
     """MarsView'in okuduğu kadar keşif ekranı (GPU testleri için)."""
 
@@ -224,6 +248,44 @@ class MarsViewTest(unittest.TestCase):
         finally:
             self.v.gfx.get = old
             self.v.gfx.apply(self.v)
+
+    def test_ssao_not_flat(self):
+        # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
+        self.ex._hour = 11.0
+        apply = self.v.gfx.apply
+        self.v.gfx.apply = lambda view: None              # düşük kalitede SSAO kapalıdır; bu test için zorla aç
+        try:
+            self.v.r.post.ssao = True
+            self.v.sync(1 / 30)
+            self.v.render(self.fb, (320, 180))
+            ao = np.frombuffer(self.v.r.post.ao.read(), np.uint8)
+            self.assertLess(ao.min(), 200)
+        finally:
+            self.v.gfx.apply = apply
+
+    def test_console_commands(self):
+        from aetherx.engine.console import Console
+
+        class Store(dict):
+            def set(self, k, v):
+                self[k] = v
+        st = Store()
+        c = Console(self.v, self.ex, st)
+        self.assertTrue(c.submit("gfx shadows 1024"))
+        self.assertEqual(st["gpu_shadows"], 1024)
+        self.assertTrue(c.submit("time 22"))
+        self.assertEqual(self.v.hour_override, 22.0)
+        self.assertTrue(c.submit("view depth"))
+        self.v.sync(1 / 30)
+        self.v.render(self.fb, (320, 180))
+        self.assertTrue(c.submit("view normal"))
+        self.assertTrue(c.submit("time off"))
+        self.assertIsNone(self.v.hour_override)
+        self.assertFalse(c.submit("yok_boyle"))
+        self.assertTrue(c.submit("stats"))
+        c.text = "wea"
+        c.complete()
+        self.assertEqual(c.text, "weather ")
 
     def test_drone_completes_flight(self):
         d = self.v.props.drone

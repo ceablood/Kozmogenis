@@ -55,7 +55,14 @@ class MarsView:
         self.cam = Camera(fov=58.0, near=0.12, far=1500.0)
         self.icam = Camera(fov=70.0, near=0.05, far=60.0)
         from .gfxconfig import GpuGraphics
+        from .profiler import Profiler
         self.gfx = GpuGraphics()             # oyun, ayarlardan okuyan bir get ile değiştirir
+        self.prof = Profiler(ctx)
+        self.profiling = False               # konsol: prof
+        self.wireframe = False               # konsol: wire
+        self.hour_override = None            # konsol: time (yalnız gökyüzü/ışık)
+        self.fov_override = None             # konsol: fov
+        self.ev_bias = 0.0                   # konsol: ev
         self.scene = Scene()
         self.interior = None
         self._interiors = {}
@@ -175,7 +182,7 @@ class MarsView:
     # ------------------------------------------------------------ eşitleme
     def sync(self, dt):
         ex, w = self.ex, self.world
-        hour = ex.hour()
+        hour = ex.hour() if self.hour_override is None else self.hour_override
         self.r.env.update(hour, getattr(ex, "dust_level", 0.12), dt)
         # kamera: fotoğraf kipi > tanıtım uçuşu > oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
         if self.photo.active:
@@ -196,8 +203,8 @@ class MarsView:
             eye, f, rr, u = ex.r.cam.basis(w)
             self.cam.pos = np.asarray(eye, F32)
             self.cam.target = np.asarray(eye + f * 10.0, F32)
-            self.cam.fov = 58.0
-            self.r.exposure_ev = 0.0
+            self.cam.fov = self.fov_override or 58.0
+            self.r.exposure_ev = self.ev_bias
             self.r.post.dof_aperture = 0.0
         self.cam.update(dt)
         lit = self.r.env.day < 0.35
@@ -351,9 +358,24 @@ class MarsView:
     def hide_interior(self):
         self.interior = None
 
+    def set_profiling(self, on):
+        self.profiling = bool(on)
+        self.prof.cpu.clear()
+        self.prof.gpu.clear()
+        self.prof.frames.clear()
+
     def render(self, target_fb, size):
+        if not self.profiling:
+            return self._render(target_fb, size)
+        self.prof.frame()
+        with self.prof.section("kare"):
+            return self._render(target_fb, size)
+
+    def _render(self, target_fb, size):
         self._last_fb, self._last_size = target_fb, size
         self.gfx.apply(self)
+        self.r.wireframe = self.wireframe
+        self.r.prof = self.prof if self.profiling else None
         if self.interior is not None:
             from .interiors import INDOOR_LIGHT
             sc = self.interior

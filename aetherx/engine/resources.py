@@ -54,7 +54,8 @@ class Resources:
 
     def texset(self, name, **kw):
         def make():
-            ts = TX.GENERATORS[name](**kw)
+            from . import cache
+            ts = cache.texset(name, TX.GENERATORS[name], **kw)
             g = TX.GpuTexSet(self.ctx, ts, self.aniso)
             n = ts.albedo.shape[0] * ts.albedo.shape[1]
             return g, int(n * (8 + 4 + 4) * 1.34)

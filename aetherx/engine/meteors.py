@@ -94,7 +94,7 @@ class MeteorStats:
 
 
 class Meteor:
-    __slots__ = ("start", "dir", "speed", "life", "age", "bright", "color", "bolide", "frags")
+    __slots__ = ("start", "dir", "speed", "life", "age", "bright", "color", "bolide", "frags", "v_kms")
 
     def __init__(self, start, d, speed, life, bright, color, bolide):
         self.start, self.dir, self.speed, self.life = start, d, speed, life
@@ -144,6 +144,7 @@ class Meteors:
         k = min(1.0, max(0.0, (v - 8.0) / 20.0))
         color = np.array((1.0 - 0.3 * k, 0.75 + 0.2 * k, 0.45 + 0.5 * k), F32)
         m = Meteor(start, d, speed, life, bright, color, is_bolide)
+        m.v_kms = v
         if is_bolide:
             m.frags = [(rng.uniform(0.55, 0.85), rng.normal(0, 0.03, 3).astype(F32)) for _ in range(rng.integers(2, 5))]
             self.bolides += 1
