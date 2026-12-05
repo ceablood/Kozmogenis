@@ -41,6 +41,7 @@ class Environment:
         from .moons import MoonSky
         self.moons = MoonSky(self.clock.lat)
         self.sun_loss = 0.0                  # Phobos/Deimos Güneş geçişinin kestiği oran
+        self.deposit = 0.0                   # yüzeylerde biriken toz (dustcover.py)
         from .astro import MarsSky
         self.astro = MarsSky(self.clock.lat)  # gerçek yıldızlar, gezegenler, Dünya ve Ay (astro.py)
         self.astro_on = False

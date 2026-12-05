@@ -534,6 +534,33 @@ class FrostTest(unittest.TestCase):
         self.assertLess(at[6.0][0], 0.95)                              # ince ve lekeli (tam örtü değil)
 
 
+class DustCoverTest(unittest.TestCase):
+    def test_accumulation_rate(self):
+        from aetherx.engine.dustcover import DustCover, project_sols
+        f = project_sols(1.0, 0.5, 100)
+        per_sol = (1.0 - f) / 100
+        self.assertTrue(0.0018 < per_sol < 0.003, per_sol)             # MER: ~%0,2–0,3/sol
+        self.assertLess(project_sols(1.0, 5.0, 20), project_sols(1.0, 0.5, 20) - 0.15)   # fırtınada çok hızlı
+        self.assertGreaterEqual(project_sols(1.0, 10.0, 5000), DustCover.MIN_F - 1e-6)
+
+    def test_devil_cleaning_once(self):
+        import types
+        from aetherx.engine.dustcover import DustCover, PanelFarm
+        dc = DustCover(PanelFarm([(10.0, 0.0, 10.0), (14.0, 0.0, 12.0)]), start=0.6)
+        far = types.SimpleNamespace(x=200.0, z=200.0, radius=6.0, power=1.0)
+        near = types.SimpleNamespace(x=12.0, z=11.0, radius=6.0, power=1.0)
+        dc.update(0.1, 0.5, [far])
+        self.assertEqual(dc.events, [])
+        f0 = dc.F
+        dc.update(0.1, 0.5, [near], sol=3, hour=13.0)
+        self.assertGreater(dc.F - f0, 0.25)                             # Spirit: bir gecede %20–30'a varan kazanç
+        f1 = dc.F
+        dc.update(0.1, 0.5, [near])                                     # aynı şeytan ikinci kez temizlemez
+        self.assertLessEqual(dc.F, f1)
+        self.assertEqual(len(dc.events), 1)
+        self.assertLess(dc.deposit, 0.5)
+
+
 class IKTest(unittest.TestCase):
     def test_two_bone_roundtrip(self):
         from aetherx.engine.ik import fk_ankle, two_bone
@@ -808,6 +835,8 @@ class MarsViewTest(unittest.TestCase):
         self.assertFalse(c.submit("yok_boyle"))
         self.assertTrue(c.submit("stats"))
         self.assertTrue(c.submit("mars"))
+        self.assertTrue(c.submit("panels clean"))
+        self.assertTrue(any("toz çarpanı" in ln for ln, _k in c.lines[-3:]))
         self.assertTrue(c.submit("moons"))
         self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
         self.ex.sol = lambda: 0

@@ -41,6 +41,7 @@ uniform vec3 u_sky_down;       // ortam: zeminden sıçrayan (aşağı)
 uniform float u_time;
 uniform float u_day;           // 0 gece .. 1 gündüz
 uniform float u_dust;          // atmosferdeki toz (0 berrak .. 1 fırtına)
+uniform float u_deposit;       // yüzeylerde biriken toz örtüsü 0..1 (dustcover.py; temizlenme olaylarıyla azalır)
 uniform vec2 u_near_far;
 uniform vec2 u_resolution;
 """

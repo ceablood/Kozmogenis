@@ -140,7 +140,8 @@ class Renderer:
             "u_view": view, "u_proj": proj, "u_view_proj": vp, "u_inv_view_proj": ivp,
             "u_cam_pos": tuple(cam.pos), "u_sun_dir": tuple(env.sun_dir), "u_sun_color": tuple(env.sun_color),
             "u_sky_up": tuple(env.sky_up), "u_sky_down": tuple(env.sky_down), "u_time": float(env.time),
-            "u_day": float(env.day), "u_dust": float(env.dust), "u_near_far": (cam.near, cam.far),
+            "u_day": float(env.day), "u_dust": float(env.dust),
+            "u_deposit": float(getattr(env, "deposit", 0.0)), "u_near_far": (cam.near, cam.far),
             "u_resolution": (float(self.size[0]), float(self.size[1])), "u_thermal": 0.0,
         }
         if self.thermal.active:
@@ -197,7 +198,7 @@ class Renderer:
         vp_clean = self._vp_clean
         if indoor is not None:
             self._frame.update(u_sun_color=(0.0, 0.0, 0.0), u_sky_up=tuple(indoor.get("ambient_up", (0.06, 0.06, 0.07))),
-                               u_sky_down=tuple(indoor.get("ambient_down", (0.03, 0.028, 0.025))), u_dust=0.0)
+                               u_sky_down=tuple(indoor.get("ambient_down", (0.03, 0.028, 0.025))), u_dust=0.0, u_deposit=0.0)
         else:
             self.probe.update(env)
         frustum = M.Frustum(vp_clean)

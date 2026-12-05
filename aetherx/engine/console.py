@@ -29,6 +29,7 @@ Komutlar:
   bench [kare] [senaryo] kıyaslama: sabit kamera yolu; FPS, %1 düşük, p95 (gunduz/gun_batimi/gece/firtina)
   clouds [0..1|auto]    su buzu bulutları: örtme, mevsim (günöte kuşağı), alacakaranlık ışığı
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
+  panels [clean]        güneş paneli toz çarpanı, son temizlenme olayı; clean = elle temizlik (astronot fırçası)
   sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
   clear                 konsolu temizle
 """
@@ -72,7 +73,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "clear"):
+                     "pano", "panels", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -303,6 +304,19 @@ class Console:
         for b in vis[:12]:
             tag = " (gündüz görünmez)" if day and b.mag > -3.5 else ""
             self.out(f"{b.label:16s} {b.alt:+5.1f}° {compass(b.az):>3s} · kadir {b.mag:+.1f}{tag}")
+
+    def c_panels(self, action=None):
+        v = self._need_view()
+        dc = v.dustcover
+        if action == "clean":
+            g = dc.clean(0.95, v.r.env.sol, round(v.r.env.hour, 1), "elle temizlik")
+            self.out(f"paneller temizlendi: +%{g * 100:.0f}", "info")
+        elif action is not None:
+            return self.err("kullanım: panels [clean]")
+        self.out(dc.describe())
+        f = dc.farm
+        self.out(f"tarla: {f.n} panel · merkez ({f.x:.0f}, {f.z:.0f}) · yarıçap {f.r:.0f} m · "
+                 f"temizlenme kaydı {len(dc.events)}")
 
     def c_bench(self, frames="90", scenario="gunduz"):
         from .benchmark import SCENARIOS, Benchmark, format_report, system_info

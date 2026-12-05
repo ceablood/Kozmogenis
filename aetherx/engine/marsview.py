@@ -85,6 +85,9 @@ class MarsView:
         self._prev_hour = None
         from .frost import FrostModel
         self.frost = FrostModel(self.r.thermal) if quality != "low" else None
+        from .dustcover import DustCover, PanelFarm
+        self.dustcover = DustCover(PanelFarm.from_scene(self.scene, self.L["solar"],      # yalnız sabit tarla
+                                                         exclude=(self.rover, getattr(self, "drone", None))))
         self._left_foot = False
         self._wheel_prev = None
         from .props import Props
@@ -346,6 +349,9 @@ class MarsView:
                            self.particles, self.terrain)
         if wt is not None:
             self.particles.wind = wt.wind_vec() * 0.35          # ince atmosfer: parçacığa etkisi düşük
+            self.dustcover.update(gh, wt.tau(), self.devils.devils, wt.wind_speed * (1.0 + 0.35 * wt.gust),
+                                  self.r.env.sol, round(hour_now, 1))
+            self.r.env.deposit = self.dustcover.deposit
             fm = self.frost
             if fm is not None and self.r.env.sol is not None:      # fiziksel kırağı (frost.py): yüzey T < kırağı noktası
                 fm.update(gh, self.r.env.sol, hour_now, wt.tau(), self.r.env.clock)

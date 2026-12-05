@@ -137,7 +137,8 @@ void main() {
     if (u_dust_k > 0.0) {
         float up = saturate(N.y * 1.4 - 0.25);
         float n = fbm(v_wpos.xz * 0.9 + v_wpos.y * 0.3, 4);
-        float d = saturate(up * u_dust_k * (0.55 + 0.9 * n) + u_dust * 0.25 * up);
+        float d = saturate(up * u_dust_k * (0.55 + 0.9 * n) + u_dust * 0.25 * up
+                           + u_deposit * up * (0.35 + 0.5 * n));          // sollar boyunca biriken ince örtü
         vec3 dust = vec3(0.52, 0.30, 0.18) * (0.8 + 0.4 * n);
         albedo = mix(albedo, dust, d);
         rough = mix(rough, 0.95, d);
