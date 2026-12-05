@@ -292,6 +292,17 @@ class LifeWorld:
                 self.timeline.append((self.year, "göç", f"{s.name}: {data['from']} → {data['to']} (izole alt popülasyon)", False))
             elif kind == "darbogaz":
                 self.timeline.append((self.year, "darboğaz", f"{s.name} popülasyon darboğazında", False))
+            elif kind == "gecis":
+                self.timeline.append((self.year, "geçiş", f"{s.name}: {data['ata']} soyundan {data['tur']} geçişi "
+                                                          f"({data['degisim']})", False))
+                self.bus.publish("Speciation", planet=self.key, species=s.name, sid=s.sid, parent=data["ata"],
+                                 year=self.year)
+            elif kind == "radyasyon":
+                self.timeline.append((self.year, "adaptif radyasyon", f"kitlesel yok oluş ({data['once']} → {data['sonra']} "
+                                                                      f"tür): boşalan nişlerde çeşitlenme hızlandı", False))
+            elif kind == "yakinsak":
+                self.timeline.append((self.year, "yakınsak evrim", f"{s.name} ve {data['diger']} ayrı soylardan benzer "
+                                                                   f"biçime ulaştı", False))
         self.evo.log.clear()
 
     def _population_events(self):

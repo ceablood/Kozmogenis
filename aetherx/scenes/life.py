@@ -533,6 +533,10 @@ class LifeScene(Scene):
                 draw_text(surf, k, (x0, y), 12, C["text_dim"])
                 draw_text(surf, str(v), (r2.right - 18, y), 12, C["text"], bold=True, anchor="topright")
                 y += 18
+            ad = g.adaptations()
+            if ad:
+                draw_text(surf, "Uyarlamalar: " + ", ".join(ad), (x0, y), 11, C["gold"], max_w=r2.w - 36)
+                y += 16
             if s.kingdom == "hayvan":
                 f0 = max(70.0, min(7000.0, 900.0 * 10 ** (-0.6 * (g.size + 1.0))))
                 draw_text(surf, f"Ses profili: ~{f0:.0f} Hz temel frekans (beden boyundan)", (x0, y + 2), 11, C["cyan"], max_w=r2.w - 36)
