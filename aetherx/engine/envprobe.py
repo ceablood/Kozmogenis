@@ -49,6 +49,7 @@ class EnvProbe:
         prog = sky.prog
         saved = dict(self.r._frame)
         ctx = self.ctx
+        faces, vps = [], []
         for i, (fwd, up) in enumerate(FACES):
             view = M.look_at((0, 0, 0), fwd, up)
             proj = M.perspective(90.0, 1.0, 0.1, 10.0)
@@ -64,8 +65,13 @@ class EnvProbe:
             self.r.quad.render(prog.prog)
             data = self.face_tex.read()
             self.cube.write(i, data)
+            faces.append(np.frombuffer(data, np.float16).reshape(-1, 3).astype(np.float64))
+            vps.append(vp)
         self.cube.build_mipmaps()
         self.r._frame = saved
+        sh = getattr(self.r, "sh", None)
+        if sh is not None and sh.enabled:                   # yaygın ışık için küresel harmonikler (shlight.py)
+            sh.update(faces, vps, self.size, env)
         self.key = (tuple(np.round(env.sun_dir, 3)), round(env.dust, 2), round(env.day, 2))
         self.t_last = env.time
         self.updates += 1

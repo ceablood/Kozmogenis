@@ -83,6 +83,9 @@ class Renderer:
         self.volume.steps = 32 if quality == "ultra" else 24
         self.shadows = CascadedShadows(ctx, res, quality)
         self.post = PostFX(ctx, res, self.quad, quality)
+        from .shlight import SHLight
+        self.sh = SHLight()                          # sondadan küresel harmonik yaygın ışık (shlight.py)
+        self._indoor = False
         self.probe = EnvProbe(ctx, self, 64 if quality in ("high", "ultra") else 32)
         self.p_std = res.program("standard", STD.VS, STD.FS)
         self.p_inst = res.program("standard_i", STD.VS, STD.FS, defines={"INSTANCED": 1})
@@ -184,6 +187,10 @@ class Renderer:
         self.set_frame(prog)
         self.shadows.bind(prog)
         self.probe.bind(prog)
+        if self._indoor:                                    # iç mekânda dış gökyüzü SH'si uygulanmaz
+            prog.set("u_sh_on", 0.0)
+        else:
+            self.sh.bind(prog, self.env.sky_up)
         self._lights(prog, lights)
 
     # ------------------------------------------------------------ ana çizim
@@ -195,6 +202,7 @@ class Renderer:
         self.cam = cam
         self.resize(*target_size)
         cam.aspect = self.size[0] / self.size[1]
+        self._indoor = indoor is not None
         env = self.env
         view, proj, vp = self._prep_frame(cam, env)
         vp_clean = self._vp_clean

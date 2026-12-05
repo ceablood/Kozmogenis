@@ -178,11 +178,23 @@ vec3 brdf_direct(vec3 N, vec3 V, vec3 L, vec3 albedo, float rough, float metal, 
 }
 
 // Ortam ışığı: yarıküre (gök/zemin) + yansımada gökyüzü renginden yaklaşık "çevre haritası"
+// küresel harmonik ışınım (shlight.py ile aynı katsayı düzeni)
+uniform vec3 u_sh[9];
+uniform float u_sh_on;
+vec3 sh_irradiance(vec3 n) {
+    return max(vec3(0.0),
+          0.282095 * u_sh[0]
+        + 0.488603 * (n.y * u_sh[1] + n.z * u_sh[2] + n.x * u_sh[3])
+        + 1.092548 * (n.x * n.y * u_sh[4] + n.y * n.z * u_sh[5] + n.x * n.z * u_sh[7])
+        + 0.315392 * (3.0 * n.z * n.z - 1.0) * u_sh[6]
+        + 0.546274 * (n.x * n.x - n.y * n.y) * u_sh[8]);
+}
 vec3 ambient_light(vec3 N, vec3 V, vec3 albedo, float rough, float metal, float ao, vec3 sky_up, vec3 sky_down) {
     float NoV = max(dot(N, V), 1e-4);
     vec3 F0 = mix(vec3(0.04), albedo, metal);
     vec3 F = F_SchlickRough(NoV, F0, rough);
     vec3 irr = mix(sky_down, sky_up, N.y * 0.5 + 0.5);
+    if (u_sh_on > 0.5) irr = sh_irradiance(N);         // yöne bağlı gökyüzü ışığı (shlight.py, SH9)
     vec3 diff = (1.0 - F) * (1.0 - metal) * albedo * irr;
     vec3 R = reflect(-V, N);
     vec3 env = mix(sky_down, sky_up * 1.4, saturate(R.y * 0.5 + 0.6));

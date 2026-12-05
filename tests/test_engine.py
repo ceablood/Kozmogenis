@@ -561,6 +561,27 @@ class DustCoverTest(unittest.TestCase):
         self.assertLess(dc.deposit, 0.5)
 
 
+class SHLightTest(unittest.TestCase):
+    def test_projection_reconstructs_irradiance(self):
+        from aetherx.engine.envprobe import FACES
+        from aetherx.engine.shlight import A_HAT, face_dirs_weights, irradiance, look_vp, project
+        import math as m
+        n = 32
+        dw = [face_dirs_weights(look_vp(f, u), n) for f, u in FACES]
+        # sabit ışınım L=1 → her yönde E = π (Lambert)
+        L = project([np.ones((n * n, 3)) for _ in dw], [d for d, _ in dw], [w for _, w in dw])
+        np.testing.assert_allclose(irradiance(L, np.array(((0.3, 0.8, -0.5),)) / np.linalg.norm((0.3, 0.8, -0.5)))[0],
+                                   (m.pi,) * 3, rtol=0.01)
+        # L = max(0, y) (yalnız üstten ışık): yukarı bakan yüzey ~ 2π/3, aşağı bakan ~ 0
+        faces = [np.repeat(np.maximum(d[:, 1:2], 0.0), 3, axis=1) for d, _ in dw]
+        L2 = project(faces, [d for d, _ in dw], [w for _, w in dw])
+        up = irradiance(L2, np.array(((0.0, 1.0, 0.0),)))[0, 0]
+        dn = irradiance(L2, np.array(((0.0, -1.0, 0.0),)))[0, 0]
+        self.assertAlmostEqual(up, 2 * m.pi / 3, delta=0.08)
+        self.assertLess(dn, 0.1)
+        self.assertEqual(A_HAT.shape, (9,))
+
+
 class IKTest(unittest.TestCase):
     def test_two_bone_roundtrip(self):
         from aetherx.engine.ik import fk_ankle, two_bone
