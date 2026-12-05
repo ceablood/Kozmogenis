@@ -54,9 +54,14 @@ class MarsView:
         self.rng = random.Random(7)
         self._build()
         self.last = None
+        self._last_fb = None
+        self._last_size = (0, 0)
         self._foot_phase = 0.0
         self._devil_t = 30.0
         self._track_t = 0.0
+        from .cinematic import PhotoMode, colony_flyover
+        self.photo = PhotoMode()
+        self.flyover = None if self.ex.st.get("flyover_done") else colony_flyover(self.world)
         log.info("gpu", "Mars sahnesi kuruldu")
 
     # ------------------------------------------------------------ kurulum
@@ -155,10 +160,28 @@ class MarsView:
         ex, w = self.ex, self.world
         hour = ex.hour()
         self.r.env.update(hour, getattr(ex, "dust_level", 0.12), dt)
-        # kamera: oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
-        eye, f, rr, u = ex.r.cam.basis(w)
-        self.cam.pos = np.asarray(eye, F32)
-        self.cam.target = np.asarray(eye + f * 10.0, F32)
+        # kamera: fotoğraf kipi > tanıtım uçuşu > oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
+        if self.photo.active:
+            if self.photo.hour is not None:
+                self.r.env.update(self.photo.hour, getattr(ex, "dust_level", 0.12), 0.0)
+            self.photo.apply(self.cam)
+            self.r.exposure_ev = self.photo.exposure
+            self.r.post.dof_aperture = self.photo.aperture
+            self.r.post.dof_focus = self.photo.focus
+        elif self.flyover is not None and not self.flyover.done:
+            pos, look = self.flyover.update(dt)
+            self.cam.pos, self.cam.target = pos, look
+            self.cam.fov = 50.0
+        else:
+            if self.flyover is not None:
+                self.flyover = None
+                ex.st["flyover_done"] = True
+            eye, f, rr, u = ex.r.cam.basis(w)
+            self.cam.pos = np.asarray(eye, F32)
+            self.cam.target = np.asarray(eye + f * 10.0, F32)
+            self.cam.fov = 58.0
+            self.r.exposure_ev = 0.0
+            self.r.post.dof_aperture = 0.0
         self.cam.update(dt)
         lit = self.r.env.day < 0.35
         for c in self.windows:
@@ -259,6 +282,7 @@ class MarsView:
         self.particles.update(dt, self.cam.pos)
 
     def render(self, target_fb, size):
+        self._last_fb, self._last_size = target_fb, size
         st = self.r.render(self.scene, self.cam, target_fb, size)
         # HUD etiketleri için izdüşüm (oyunun yazılım kamerasıyla aynı biçim)
         W, H = size
@@ -268,6 +292,43 @@ class MarsView:
         up = np.cross(right, fwd).astype(F32)
         self.last = (self.cam.pos.copy(), fwd, right, up, fpx, W / 2, H / 2)
         return st
+
+    @property
+    def cinematic(self):
+        return self.flyover is not None and not self.flyover.done
+
+    def focus_at_center(self):
+        """Fotoğraf kipi: ekran ortasındaki nesneye odaklan — derinlik tamponundan (yapılar dahil); gökyüzüyse
+        araziye ışın atılır."""
+        d = None
+        try:
+            w, h = self.r.size
+            raw = self.r.fbo.read(viewport=(w // 2, h // 2, 1, 1), attachment=-1, dtype="f4")
+            z = float(np.frombuffer(raw, np.float32)[0])
+            if z < 0.99999:
+                n, f = self.cam.near, self.cam.far
+                zn = z * 2 - 1
+                d = 2 * n * f / (f + n - zn * (f - n))
+        except Exception as ex:
+            log.warn("gpu", f"odak derinliği okunamadı: {ex}")
+        if d is None:
+            from .physics import heightfield_ray
+            d = heightfield_ray(self.cam.pos, self.photo.forward(), self.terrain.height, 400.0, 0.3)
+        if d is not None:
+            self.photo.focus = float(d)
+        return d
+
+    def save_photo(self, folder):
+        fb = self._last_fb
+        if fb is None:
+            return None
+        w, h = self._last_size
+        img = np.frombuffer(fb.read(components=3), np.uint8).reshape(h, w, 3)[::-1]
+        if self.photo.mastcam:                         # gezgin kamerası oranı (1:1, kenar karartma)
+            s_ = min(w, h)
+            x0, y0 = (w - s_) // 2, (h - s_) // 2
+            img = img[y0:y0 + s_, x0:x0 + s_]
+        return self.photo.save(img, (w, h), folder)
 
     def release(self):
         try:

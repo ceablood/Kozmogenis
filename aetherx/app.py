@@ -610,7 +610,7 @@ class App:
         UI.mouse = pygame.mouse.get_pos()
         UI.tooltip = None
         g = self.game
-        if g.s and self.scene_name not in ("intro",):
+        if g.s and self.scene_name not in ("intro",) and not getattr(self.scene, "freeze_game", False):
             g.update(dt)
             for text, color, icon, sound in g.notes:
                 self.toast(text, color, icon)

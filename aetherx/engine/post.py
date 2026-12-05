@@ -25,6 +25,10 @@ class PostFX:
         self.p_fxaa = g("fxaa", P.QUAD_VS, P.FXAA_FS)
         self.p_blit = g("blit", P.QUAD_VS, P.BLIT_FS)
         self.p_rays = g("godrays", P.QUAD_VS, P.GODRAY_FS)
+        self.p_dof = g("dof", P.QUAD_VS, P.DOF_FS)
+        self.dof_focus = 12.0
+        self.dof_aperture = 0.0
+        self.near_far = (0.1, 1000.0)
         self.sun_uv = None
         self.rays_k = 0.0
         self.rays = quality in ("medium", "high", "ultra")
@@ -72,6 +76,7 @@ class PostFX:
             cw, ch = cw // 2, ch // 2
         self.ldr, self.ldr_fb = self._tex((w, h), 4, "f1")
         self.ray_tex, self.ray_fb = self._tex((max(1, w // 2), max(1, h // 2)), 4)
+        self.dof_tex, self.dof_fb = self._tex((w, h), 4)
 
     def _pass(self, prog, fb, size, **uni):
         fb.use()
@@ -120,7 +125,12 @@ class PostFX:
         if rays_on:
             self._pass(self.p_rays, self.ray_fb, self.ray_tex.size, u_depth=depth, u_hdr=hdr, u_sun_uv=self.sun_uv,
                        u_strength=self.rays_k, u_decay=0.965)
-        self._pass(self.p_comp, self.ldr_fb, (w, h), u_hdr=hdr, u_ao=self.ao, u_bloom=self.chain[0][0], u_depth=depth,
+        src_hdr = hdr
+        if self.dof_aperture > 0.01:                         # fotoğraf kipi: alan derinliği HDR'de (bokeh parlak kalır)
+            self._pass(self.p_dof, self.dof_fb, (w, h), u_src=hdr, u_depth=depth, u_near_far=self.near_far,
+                       u_focus=self.dof_focus, u_aperture=self.dof_aperture, u_texel=(1.0 / w, 1.0 / h))
+            src_hdr = self.dof_tex
+        self._pass(self.p_comp, self.ldr_fb, (w, h), u_hdr=src_hdr, u_ao=self.ao, u_bloom=self.chain[0][0], u_depth=depth,
                    u_exposure=self.exposure, u_bloom_k=self.bloom_k, u_ao_k=self.ao_k if self.ssao else 0.0,
                    u_vignette=self.vignette, u_grain=self.grain, u_saturation=self.saturation, u_lift=self.lift,
                    u_gain=self.gain, u_time=time, u_rays=self.ray_tex, u_rays_on=1.0 if rays_on else 0.0)

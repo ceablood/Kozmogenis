@@ -69,6 +69,7 @@ class Renderer:
         self.stats = {}
         self._frame = {}
         self.cam = None
+        self.exposure_ev = 0.0                # fotoğraf kipi EV kaydırması
 
     # ------------------------------------------------------------ hedefler
     def resize(self, w, h):
@@ -208,7 +209,8 @@ class Renderer:
                 ex.draw_transparent(self)
         t2 = time.perf_counter()
         # 3) son işlem
-        self.post.exposure = env.exposure
+        self.post.exposure = env.exposure * (2.0 ** self.exposure_ev)
+        self.post.near_far = (cam.near, cam.far)
         sun_uv = None
         if env.sun_dir[1] > -0.05:
             pc = vp @ np.array((*(cam.pos + env.sun_dir * 1000.0), 1.0), F32)

@@ -234,3 +234,37 @@ void main() {
     f_color = vec4(vec3(1.0, 0.82, 0.62) * acc / 40.0 * u_strength * fall * min(luma(sunc), 6.0) * 0.18, 1.0);
 }
 """
+
+DOF_FS = r"""
+// Alan derinliği (fotoğraf kipi): odak uzaklığından sapmaya göre bulanıklık yarıçapı (CoC), altın açılı
+// spiral örnekleme (Vogel diski). Ön plan ve arka plan ayrı ağırlıklandırılır.
+#include "common"
+in vec2 v_uv;
+out vec4 f_color;
+uniform sampler2D u_src;
+uniform sampler2D u_depth;
+uniform vec2 u_near_far;
+uniform float u_focus;
+uniform float u_aperture;
+uniform vec2 u_texel;
+float coc(float d) {
+    float z = linearize_depth(d, u_near_far.x, u_near_far.y);
+    return clamp(abs(z - u_focus) / max(z, 0.1) * u_aperture * 0.35, 0.0, 1.0);
+}
+void main() {
+    float c0 = coc(texture(u_depth, v_uv).r);
+    vec3 sum = texture(u_src, v_uv).rgb;
+    float w = 1.0;
+    const float GA = 2.39996323;
+    for (int i = 1; i < 64; i++) {
+        float r = sqrt(float(i) / 64.0) * c0 * 10.0;
+        float a = float(i) * GA;
+        vec2 uv = v_uv + vec2(cos(a), sin(a)) * r * u_texel;
+        float cs = coc(texture(u_depth, uv).r);
+        float k = smoothstep(0.0, 1.0, cs * 10.0 - r + 1.0);
+        sum += texture(u_src, uv).rgb * k;
+        w += k;
+    }
+    f_color = vec4(sum / w, 1.0);
+}
+"""

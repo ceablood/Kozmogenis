@@ -6,6 +6,7 @@ M büyük harita · ESC çık. Dokunmatik: sol altta hareket çubuğu, sağ altt
 Ekranlarda veri türü etiketlenir: GERÇEK VERİ (NASA/TÜBİTAK/TÜİK ya da gerçek fizik), OYUN SİMÜLASYONU, NOVA YORUMU.
 """
 import math
+import os
 import sys
 
 import pygame
@@ -231,7 +232,71 @@ class ExploreScene(Scene):
             return 0
 
     # ------------------------------------------------------------ girdi
+    @property
+    def show_topbar(self):
+        g = getattr(self, "gpu", None)
+        return not (g is not None and (g.cinematic or (g.photo.active and g.photo.hide_ui)))
+
+    @show_topbar.setter
+    def show_topbar(self, v):
+        pass
+
+    @property
+    def freeze_game(self):
+        g = getattr(self, "gpu", None)
+        return bool(g is not None and g.photo.active)
+
+    def _photo_key(self, e):
+        g = self.gpu
+        ph = g.photo
+        k = e.key
+        if k in (pygame.K_ESCAPE, pygame.K_p):
+            ph.exit()
+            self.show_topbar = True
+            self.app.toast("Fotoğraf kipi kapandı", "cyan", "check")
+        elif k in (pygame.K_RETURN, pygame.K_F12):
+            from ..config import SAVE_DIR
+            path = g.save_photo(str(SAVE_DIR / "fotograflar"))
+            self.app.toast(tr("Fotoğraf kaydedildi: {0}").format(os.path.basename(path)) if path else tr("Kaydedilemedi"),
+                           "green" if path else "red", "save")
+            self.app.audio.play("pickup", 0.6)
+        elif k == pygame.K_h:
+            ph.hide_ui = not ph.hide_ui
+        elif k == pygame.K_f:
+            g.focus_at_center()
+        elif k == pygame.K_t:
+            ph.hour = ((ph.hour if ph.hour is not None else self.hour()) + 1.0) % 24
+        elif k == pygame.K_m:
+            ph.mastcam = not ph.mastcam
+        elif k in (pygame.K_LEFTBRACKET, pygame.K_MINUS):
+            ph.exposure = max(-3.0, ph.exposure - 0.25)
+        elif k in (pygame.K_RIGHTBRACKET, pygame.K_EQUALS, pygame.K_PLUS):
+            ph.exposure = min(3.0, ph.exposure + 0.25)
+        elif k in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+            ph.aperture = {pygame.K_1: 0.0, pygame.K_2: 0.4, pygame.K_3: 1.0, pygame.K_4: 2.2}[k]
+        return True
+
     def handle(self, e):
+        g = getattr(self, "gpu", None)
+        if g is not None and g.photo.active:
+            if e.type == pygame.KEYDOWN:
+                return self._photo_key(e)
+            if e.type == pygame.MOUSEMOTION and pygame.mouse.get_pressed()[0]:
+                g.photo.look(e.rel[0], e.rel[1])
+                return True
+            if e.type == pygame.MOUSEWHEEL:
+                g.photo.fov = max(15.0, min(90.0, g.photo.fov - e.y * 3))
+                return True
+            return True
+        if g is not None and g.cinematic and e.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+            g.flyover.skip()                              # tanıtım uçuşunu atla
+            return True
+        if g is not None and e.type == pygame.KEYDOWN and e.key == pygame.K_p and not self.panel and self.mode != "rocket":
+            g.photo.enter(g.cam)
+            self.show_topbar = False
+            self.app.toast("Fotoğraf kipi: WASD/QE uç · sürükle bak · F odak · 1-4 diyafram · [ ] pozlama · T saat · "
+                           "H arayüz · M Mastcam · ENTER kaydet · P çık", "cyan", "flask")
+            return True
         if super().handle(e):
             return True
         if e.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
@@ -599,6 +664,17 @@ class ExploreScene(Scene):
         super().update(dt)
         if not self.game.s or self.player is None:
             return
+        g = getattr(self, "gpu", None)
+        if g is not None and (g.photo.active or g.cinematic):
+            if g.photo.active:
+                k = pygame.key.get_pressed()
+                g.photo.move((k[pygame.K_w] - k[pygame.K_s]), (k[pygame.K_d] - k[pygame.K_a]), (k[pygame.K_e] - k[pygame.K_q]), dt,
+                             k[pygame.K_LSHIFT], g.terrain.height)
+            try:
+                g.sync(dt)
+            except Exception as ex:
+                log.error("explore.gpu", f"eşitleme: {ex}", ex)
+            return
         fwd = right = 0.0
         run = False
         if not self.panel:
@@ -746,6 +822,32 @@ class ExploreScene(Scene):
                 packs.extend(fn())
         return packs
 
+    def _draw_cine_overlay(self, surf):
+        g = self.gpu
+        if g.cinematic:
+            for y0 in (0, H - 70):                              # sinema şeritleri
+                pygame.draw.rect(surf, (0, 0, 0, 255), (0, y0, W, 70))
+            draw_text(surf, "MARS KOLONİSİ", (W // 2, 26), 26, C["text"], bold=True, anchor="center")
+            draw_text(surf, "Herhangi bir tuş: atla", (W - 24, H - 36), 14, C["text_dim"], anchor="midright")
+            return
+        ph = g.photo
+        if ph.mastcam:
+            s_ = H
+            x0 = (W - s_) // 2
+            pygame.draw.rect(surf, (0, 0, 0, 200), (0, 0, x0, H))
+            pygame.draw.rect(surf, (0, 0, 0, 200), (x0 + s_, 0, W - x0 - s_, H))
+        if ph.hide_ui:
+            return
+        lines = [tr("FOTOĞRAF KİPİ"), tr("Görüş açısı {0:.0f}° · pozlama {1:+.2f} EV").format(ph.fov, ph.exposure),
+                 tr("Odak {0:.1f} m · diyafram {1}").format(ph.focus, ["kapalı", "f/8", "f/4", "f/1,8"][
+                     [0.0, 0.4, 1.0, 2.2].index(ph.aperture) if ph.aperture in (0.0, 0.4, 1.0, 2.2) else 0]),
+                 tr("Saat {0:02d}:00").format(int(ph.hour if ph.hour is not None else self.hour()))]
+        r = pygame.Rect(24, 24, 360, 30 + 22 * len(lines))
+        glass_panel(surf, r, C["cyan"], 170, 12)
+        for k, ln in enumerate(lines):
+            draw_text(surf, ln, (r.x + 14, r.y + 12 + k * 22), 15 if k else 17, C["text"] if k else C["cyan"], bold=not k, raw=True)
+        pygame.draw.circle(surf, (255, 255, 255, 160), (W // 2, H // 2), 6, 1)
+
     def ao_items(self):
         """Temas gölgesi alacak hareketli nesneler: (x, z, yarıçap)."""
         out = []
@@ -769,6 +871,9 @@ class ExploreScene(Scene):
                 self.gpu.render(fb, size)
                 self.r.last = self.gpu.last                 # HUD etiketleri GPU kamerasıyla hizalı
                 surf.fill((0, 0, 0, 0))                     # 3B görüntü arayüzün altında (bindirme)
+                if self.gpu.photo.active or self.gpu.cinematic:
+                    self._draw_cine_overlay(surf)
+                    return
             except Exception as ex:
                 log.error("explore.gpu", f"çizim: {ex}", ex)
                 self.gpu = None
