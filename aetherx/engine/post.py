@@ -67,6 +67,7 @@ class PostFX:
         self.vp = None
         self.vol_tex = None                 # çizici her kare doldurur (volumetric.VolumetricLight)
         self.vol_ext = 0.35
+        self.raw = False                    # termal görünüm: ton eşleme yok
 
     # ------------------------------------------------------------ hedefler
     def _tex(self, size, comps=4, dtype="f2"):
@@ -155,10 +156,10 @@ class PostFX:
         if vp is not None:
             src_hdr = self.mblur.run(self, src_hdr, depth, vp)
         ae = None
-        if self.autoexp.enabled:
+        if self.autoexp.enabled and not self.raw:
             ae = self.autoexp.update(hdr, self.exposure, self.dt if dt is None else dt)
         flare = None
-        if self.flare.enabled and self.flare.strength > 0 and len(self.chain) > 1:
+        if self.flare.enabled and self.flare.strength > 0 and len(self.chain) > 1 and not self.raw:
             flare = self.flare.run(self, self.chain[1][0], depth, self.sun_uv, w / max(1, h), time)
         self._pass(self.p_comp, self.ldr_fb, (w, h), u_hdr=src_hdr, u_ao=self.ao, u_bloom=self.chain[0][0], u_depth=depth,
                    u_exposure=self.exposure, u_bloom_k=self.bloom_k, u_ao_k=self.ao_k if self.ssao else 0.0,
@@ -167,7 +168,7 @@ class PostFX:
                    u_autoexp=ae if ae is not None else self.one, u_auto_on=1.0 if ae is not None else 0.0,
                    u_flare=flare if flare is not None else self.black, u_flare_k=self.flare.strength if flare is not None else 0.0,
                    u_vol=self.vol_tex if self.vol_tex is not None else self.one, u_vol_on=1.0 if self.vol_tex is not None else 0.0,
-                   u_vol_ext=self.vol_ext)
+                   u_vol_ext=self.vol_ext, u_raw=1.0 if self.raw else 0.0)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
                    u_on=1.0 if (self.fxaa and not self.taa.last_active) else 0.0)
         if self.debug_view:

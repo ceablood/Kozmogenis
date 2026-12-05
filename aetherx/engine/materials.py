@@ -13,11 +13,12 @@ F32 = np.float32
 
 class Material:
     __slots__ = ("name", "tex", "tint", "rough", "metal", "emissive", "uv_scale", "normal_k", "triplanar", "dust",
-                 "alpha", "transparent", "double_sided", "vcol", "emit_tex")
+                 "alpha", "transparent", "double_sided", "vcol", "emit_tex", "heat")
 
     def __init__(self, name, tex=None, tint=(1, 1, 1), rough=0.6, metal=0.0, emissive=(0, 0, 0), uv_scale=1.0,
                  normal_k=1.0, triplanar=False, dust=0.0, alpha=1.0, double_sided=False, vcol=False, emit_tex=0.0):
         self.name = name
+        self.heat = (0.3, 0.0)                 # termal görünüm: (albedo, iç ısı akısı W/m²)
         self.tex = tex
         self.tint = np.asarray(tint, F32) ** 2.2            # sRGB ton -> doğrusal
         self.rough, self.metal = rough, metal
@@ -89,4 +90,7 @@ def mars_library(res, quality="high"):
                          emissive=(0.0, 0.0, 0.0))
     L["soil"] = Material("yetiştirme ortamı", regolith, (0.45, 0.36, 0.3), 1.0, 0.0, uv_scale=1.5)
     L["skin"] = Material("cilt", None, (0.85, 0.65, 0.52), 0.6, 0.0)
+    from .thermal import heat_for
+    for key, m in L.items():                        # termal görünüm: (albedo, iç ısı akısı) kütüphane anahtarından
+        m.heat = heat_for(key)
     return L

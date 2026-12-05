@@ -406,6 +406,31 @@ class TracksDevilsTest(unittest.TestCase):
         self.assertEqual(f.devils, [])                        # ömrü dolar; gece yenisi doğmaz
 
 
+class ThermalTest(unittest.TestCase):
+    def test_regolith_diurnal_range(self):
+        from aetherx.engine.mars24 import MarsClock
+        from aetherx.engine.thermal import RegolithModel
+        c = MarsClock()
+        m = RegolithModel()
+        self.assertTrue(0.03 < m.skin < 0.07)                    # günlük ısıl derinlik ~5 cm
+        t, T = m.run(c, 140, 0.5)
+        lo, hi = T.min() - 273.15, T.max() - 273.15
+        self.assertTrue(-100 < lo < -70, lo)                      # şafak (REMS/MEDA aralığı)
+        self.assertTrue(-40 < hi < 25, hi)                        # öğle
+        self.assertTrue(4.0 < t[T.argmin()] < 7.5)                # en soğuk an güneş doğumuna yakın
+        self.assertTrue(12.0 < t[T.argmax()] < 14.5)              # en sıcak an öğleden biraz sonra (ısıl gecikme)
+        t2, T2 = RegolithModel(depth=0.4, layers=128).run(c, 140, 0.5)
+        self.assertLess(abs(T2.max() - T.max()), 1.5)            # katman sayısına duyarsız (yakınsama)
+        _t3, T3 = m.run(c, 140, 2.5)
+        self.assertLess(T3.max(), T.max() - 10)                   # toz fırtınasında öğle daha serin
+
+    def test_heat_table(self):
+        from aetherx.engine.thermal import heat_for
+        self.assertEqual(heat_for("rtg")[1], 900.0)
+        self.assertEqual(heat_for("rover_frame"), heat_for("rover"))
+        self.assertEqual(heat_for("bilinmeyen"), (0.3, 0.0))
+
+
 class MarsViewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -603,6 +628,12 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(c.submit("mars"))
         self.assertTrue(c.submit("moons"))
         self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
+        self.assertTrue(c.submit("view thermal"))
+        self.v.sync(1 / 30)
+        self.v.render(self.fb, (320, 180))
+        self.assertTrue(self.v.r.post.raw)
+        self.assertTrue(c.submit("view normal"))
+        self.assertFalse(self.v.r.thermal.active)
         self.assertTrue(c.submit("clouds 0.6"))
         self.v.sync(1 / 30)
         self.v.render(self.fb, (320, 180))

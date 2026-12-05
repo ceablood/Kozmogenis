@@ -65,6 +65,7 @@ FS = r"""
 #include "shadows"
 #include "atmosphere"
 #include "normals"
+#include "thermal"
 in vec3 v_wpos;
 in vec3 v_nrm;
 in vec4 v_tan;
@@ -145,6 +146,7 @@ void main() {
     vec3 L = normalize(u_sun_dir);
     float NoL = dot(N, L);
     float sh = shadow_factor(v_wpos, normalize(v_nrm), v_vdepth, saturate(NoL));
+    if (u_thermal > 0.5) { f_color = vec4(srgb_to_linear(thermal_object(N, L, sh)), 1.0); return; }
     vec3 col = brdf_direct(N, V, L, albedo, rough, metal, u_sun_color * sh);
     col += ambient_light(N, V, albedo, rough, metal, ao, u_sky_up, u_sky_down);
     col += local_lights(v_wpos, N, V, albedo, rough, metal);

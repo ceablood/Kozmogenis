@@ -161,8 +161,15 @@ uniform float u_flare_k;
 uniform sampler2D u_vol;         // hacimsel ışık (volumetric.py): rgb saçılma, a geçirgenlik (yarım çözünürlük)
 uniform float u_vol_on;
 uniform float u_vol_ext;         // geçirgenliğin uygulanma payı (yüzeylerdeki hava perspektifiyle ikilenmesin)
+uniform float u_raw;             // termal görünüm: ton eşleme/derecelendirme yok, palet renkleri olduğu gibi
 void main() {
     vec3 c = texture(u_hdr, v_uv).rgb;
+    if (u_raw > 0.5) {
+        vec3 r = linear_to_srgb(saturate3(c));
+        r += (hash12(gl_FragCoord.xy + fract(u_time) * 731.0) - 0.5) * 0.02;   // algılayıcı gürültüsü
+        f_color = vec4(saturate3(r), luma(saturate3(r)));
+        return;
+    }
     float ao = texture(u_ao, v_uv).r;
     if (u_rays_on > 0.5) c += texture(u_rays, v_uv).rgb;
     c *= mix(1.0, ao, u_ao_k);

@@ -10,7 +10,7 @@ Komutlar:
   stats                 çizim çağrısı, üçgen, ayıklanan nesne, ışık, geçiş süreleri, çözünürlük
   prof [on|off]         CPU/GPU zamanlama katmanı (GPU zaman sorguları; açıkken küçük bir ek yük vardır)
   gfx [anahtar [değer]] 3B MOTOR ayarlarını oku/yaz (ayarlar sayfasındakilerle aynı anahtarlar)
-  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays, flare, vol
+  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays, flare, vol, thermal
   wire                  tel kafes çizimi aç/kapa
   time [saat|off]       gökyüzü saatini geçici olarak sabitle (oyun saati değişmez)
   weather [durum]       hava durumunu göster / zorla (clear, hazy, regional, global, auto)
@@ -33,7 +33,7 @@ import os
 
 GFX_KEYS = ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
             "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa", "gpu_volume")
-VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare", "vol")
+VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare", "vol", "thermal")
 WEATHER = ("clear", "hazy", "regional", "global", "auto")
 
 
@@ -211,8 +211,16 @@ class Console:
         v = self._need_view()
         if name not in VIEWS:
             return self.err("görünümler: " + ", ".join(VIEWS))
-        v.r.post.debug_view = None if name == "normal" else name
+        v.r.thermal.active = name == "thermal"
+        v.r.post.debug_view = None if name in ("normal", "thermal") else name
         self.out(f"görünüm: {name}")
+        if name == "thermal":
+            env = v.r.env
+            tau = 0.45 + max(0.0, env.dust - 0.1) * 5.5
+            Ts = v.r.thermal.surface_temp(env.sol or 0, env.hour, tau)
+            lo, hi = v.r.thermal.t_range
+            self.out(f"termal: düz zemin {Ts - 273.15:+.0f} °C (1B ısı modeli, I=350) · palet {lo - 273.15:.0f}…"
+                     f"{hi - 273.15:+.0f} °C", "info")
 
     def c_wire(self):
         v = self._need_view()

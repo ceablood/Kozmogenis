@@ -31,6 +31,7 @@ uniform float u_deimos_lit;
 uniform vec3 u_phobos_col;
 uniform vec3 u_deimos_col;
 uniform float u_sun_size;
+uniform float u_thermal;       // termal görünüm: gökyüzü soğuk (~150 K etkin parlaklık sıcaklığı)
 
 float stars(vec3 d) {
     vec3 p = d * 220.0;
@@ -82,6 +83,11 @@ vec4 moon(vec3 d, vec3 c, float r, vec3 sun, float lit, vec3 alb, float seed) {
 void main() {
     vec4 w = u_inv_view_proj * vec4(v_ndc, 1.0, 1.0);
     vec3 dir = normalize(w.xyz / w.w - u_cam_pos);
+    if (u_thermal > 0.5) {                                   // ufka doğru daha sıcak (atmosfer yolu uzar)
+        float k = exp(-max(dir.y, 0.0) * 4.0);
+        f_color = vec4(mix(vec3(0.0, 0.0, 0.004), vec3(0.03, 0.0, 0.07), k), 1.0);
+        return;
+    }
     vec3 sun = normalize(u_sun_dir);
     vec3 col = mars_sky(dir, sun, u_day, u_dust);
     // arka plan (uydunun örtebileceği): güneş diski + yıldızlar

@@ -98,6 +98,8 @@ class Renderer:
         self.cam = None
         self.exposure_ev = 0.0                # fotoğraf kipi EV kaydırması
         self._vp_clean = None
+        from .thermal import ThermalView
+        self.thermal = ThermalView(self.env.clock)   # termal kamera görünümü (konsol: view thermal)
         self._was_indoor = False
         self._last_post = None
 
@@ -139,8 +141,11 @@ class Renderer:
             "u_cam_pos": tuple(cam.pos), "u_sun_dir": tuple(env.sun_dir), "u_sun_color": tuple(env.sun_color),
             "u_sky_up": tuple(env.sky_up), "u_sky_down": tuple(env.sky_down), "u_time": float(env.time),
             "u_day": float(env.day), "u_dust": float(env.dust), "u_near_far": (cam.near, cam.far),
-            "u_resolution": (float(self.size[0]), float(self.size[1])),
+            "u_resolution": (float(self.size[0]), float(self.size[1])), "u_thermal": 0.0,
         }
+        if self.thermal.active:
+            tau = 0.45 + max(0.0, env.dust - 0.1) * 5.5          # hava modülünün toz→τ eşlemesiyle uyumlu
+            self._frame.update(self.thermal.uniforms(env, tau))
         return view, proj, vp
 
     def _lights(self, prog, lights):
@@ -232,6 +237,7 @@ class Renderer:
 
     def _scene_pass(self, scene, cam, env, frustum, indoor):
         ctx = self.ctx
+        thermal = self.thermal.active
         opaque, transparent, inst, lights = scene.collect(frustum, cam.pos, self.view_dist, env.time)
         for ex in (self.extras if indoor is None else ()):            # alev gibi geçici ışıklar en öne
             fl = getattr(ex, "frame_light", None)
@@ -260,6 +266,8 @@ class Renderer:
             if it.material is not cur:
                 cur = it.material
                 cur.apply(p, self.res)
+                if thermal:
+                    p.set("u_theat", getattr(cur, "heat", (0.3, 0.0)))
                 if cur.double_sided:
                     ctx.disable(ctx.CULL_FACE)
                 else:
@@ -275,13 +283,16 @@ class Renderer:
             self.prepare_program(pi, lights)
             for comp, mesh, mats, pars in inst:
                 comp.material.apply(pi, self.res)
+                if thermal:
+                    pi.set("u_theat", getattr(comp.material, "heat", (0.3, 0.0)))
                 mesh.set_instances(mats, pars)
                 mesh.draw(pi, instanced=True)
                 dc += 1
                 tris += mesh.n_idx // 3 * len(mats)
         if indoor is None:
             self.sky.draw(self, env)
-            self.clouds.draw(self, env)
+            if not thermal:
+                self.clouds.draw(self, env)
         # saydamlar
         if transparent:
             ctx.enable(ctx.BLEND)
@@ -294,7 +305,7 @@ class Renderer:
                 it.mesh.draw(p)
                 dc += 1
             ctx.disable(ctx.BLEND)
-        for ex in extras:
+        for ex in (extras if not thermal else ()):          # termal: toz/parçacık/alev katmanları çizilmez
             if hasattr(ex, "draw_transparent"):
                 ex.draw_transparent(self)
         ctx.wireframe = False
@@ -311,7 +322,9 @@ class Renderer:
         self.post.sun_uv = sun_uv
         self.post.rays_k = 0.0 if indoor is not None else env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
         self.post.shadow_tex = self.shadows.tex
-        self.post.vol_tex = self.volume.render(self, env) if indoor is None else None
+        th = self.thermal.active
+        self.post.raw = th
+        self.post.vol_tex = self.volume.render(self, env) if (indoor is None and not th) else None
         self.post.mblur.note_camera(cam.pos)
         if indoor is not None and not self._was_indoor:            # iç/dış geçişinde göz uyumu ve bulanıklık sıfırlanır
             self.post.autoexp.reset = self.post.mblur.reset = True

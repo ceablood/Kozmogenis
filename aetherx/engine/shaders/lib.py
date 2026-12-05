@@ -372,5 +372,10 @@ vec3 local_lights(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal)
 }
 """
 
-LIBRARY = {"lights": LIGHTS, "common": COMMON, "frame": FRAME, "noise": NOISE, "pbr": PBR, "shadows": SHADOWS,
+def _thermal():
+    from ..thermal import IRONBOW
+    return IRONBOW
+
+
+LIBRARY = {"thermal": _thermal(), "lights": LIGHTS, "common": COMMON, "frame": FRAME, "noise": NOISE, "pbr": PBR, "shadows": SHADOWS,
            "atmosphere": ATMOSPHERE, "tonemap": TONEMAP, "normals": NORMALS, "envmap": ENVMAP}
