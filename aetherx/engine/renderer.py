@@ -176,6 +176,11 @@ class Renderer:
         t1 = time.perf_counter()
         # 2) sahne
         opaque, transparent, inst, lights = scene.collect(frustum, cam.pos, self.view_dist, env.time)
+        for ex in (self.extras if indoor is None else ()):            # alev gibi geçici ışıklar en öne
+            fl = getattr(ex, "frame_light", None)
+            L = fl() if fl else None
+            if L is not None:
+                lights = [L] + lights[:15]
         self.lights = lights
         self.fbo.use()
         ctx.viewport = (0, 0, *self.size)

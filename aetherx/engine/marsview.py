@@ -134,6 +134,10 @@ class MarsView:
         pad = w.structure("pad")
         self.pad_xyz = (pad["x"] - 1.0, w.h(pad["x"], pad["z"]) + 0.35, pad["z"])
         self.rocket = MD.instantiate(MD.rocket(), res, L, root, self.pad_xyz)
+        from .plume import Plume
+        noz = [(math.cos(i / 3 * math.tau) * 0.55, 0.4, math.sin(i / 3 * math.tau) * 0.55, 0.5) for i in range(3)]
+        self.plume = Plume(self.ctx, res, noz + [(0.0, 0.25, 0.0, 0.58)])
+        self.r.extras.append(self.plume)
         # rover
         self.rover = MD.instantiate(MD.rover(), res, L, root)
         self.rover_anim = RoverAnimator(self.rover)
@@ -270,6 +274,8 @@ class MarsView:
             self.rocket.visible = show
             alt = a.h if a.state == "flight" else 0.0
             self.rocket.set_pos(self.pad_xyz[0] + a.x * 0.02 * 0, self.pad_xyz[1] + alt, self.pad_xyz[2])
+            self.plume.set_state((self.pad_xyz[0], self.pad_xyz[1] + alt, self.pad_xyz[2]),
+                                 a.throttle if a.state == "flight" else 0.0, alt)
             if a.state == "flight":
                 self.cam.add_shake(min(0.6, 30.0 / max(30.0, alt)) * dt * 6) if alt < 400 else None
                 nozzle = np.array((self.pad_xyz[0], self.pad_xyz[1] + alt + 0.2, self.pad_xyz[2]), F32)
