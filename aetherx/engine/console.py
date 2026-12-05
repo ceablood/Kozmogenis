@@ -32,6 +32,7 @@ Komutlar:
   panels [clean]        güneş paneli toz çarpanı, son temizlenme olayı; clean = elle temizlik (astronot fırçası)
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
   rover                 teramekanik: zemin türü, tekerlek gömülmesi, patinaj, bu zeminde tırmanılabilir en dik eğim
+  rec key|play [sn]|save ad|load ad|export [fps] [sn]|clear   kamera yolu kaydı (Catmull–Rom, sabit hız)
   sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
   clear                 konsolu temizle
 """
@@ -76,7 +77,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "rover", "clear"):
+                     "pano", "panels", "reload", "rover", "rec", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -348,6 +349,32 @@ class Console:
         soil = tm.dominant_soil()
         self.out(f"{NAMES.get(soil, soil)} zeminde en dik tırmanış ≈ {max_grade(soil):.0f}° · eğim "
                  f"{math.degrees(v.vehicle.pitch):+.1f}°", "info")
+
+    def c_rec(self, action="key", a=None, b=None):
+        v = self._need_view()
+        rc = v.recorder
+        if action == "key":
+            n = rc.add(v.cam, v.r.env.hour)
+            return self.out(f"anahtar kare {n} eklendi")
+        if action == "clear":
+            rc.clear()
+            return self.out("kamera yolu temizlendi")
+        if action == "save":
+            return self.out(f"kaydedildi: {os.path.basename(rc.save(a or 'yol'))}")
+        if action == "load":
+            return self.out(f"{rc.load(a or 'yol')} anahtar kare yüklendi")
+        if len(rc.keys) < 2:
+            return self.err("en az 2 anahtar kare gerekir ('rec key')")
+        if action == "play":
+            d = rc.play(float(a) if a else None)
+            return self.out(f"oynatılıyor: {rc.spline.length:.0f} m · {d:.1f} sn")
+        if action == "export":
+            from ..config import SAVE_DIR
+            fps = int(a or 30)
+            folder = str(SAVE_DIR / "kamera_yollari" / "kareler")
+            n = rc.export_frames(v, folder, fps, float(b) if b else None)
+            return self.out(f"{n} kare yazıldı → {folder} (ffmpeg -framerate {fps} -i kare_%05d.png yol.mp4)")
+        return self.err("kullanım: rec key|play|save|load|export|clear")
 
     def c_bench(self, frames="90", scenario="gunduz"):
         from .benchmark import SCENARIOS, Benchmark, format_report, system_info

@@ -618,6 +618,39 @@ class TerramechanicsTest(unittest.TestCase):
         self.assertGreater(tm.mean_sink(), 0.0)
 
 
+class RecorderTest(unittest.TestCase):
+    def test_spline_constant_speed_and_json(self):
+        import types
+        from aetherx.engine.recorder import Key, Recorder, Spline
+        keys = [Key((0, 2, 0), (0, 0, 10), 50, 23.0), Key((1, 2, 0.2), (1, 0, 10), 60, 23.5),   # düzensiz aralık
+                Key((30, 5, 10), (30, 0, 30), 70, 1.0)]
+        sp = Spline(keys)
+        self.assertGreater(sp.length, 31.0)
+        p0, _l, f0, h0 = sp.sample(0.0)
+        p1, _l, f1, h1 = sp.sample(sp.length)
+        np.testing.assert_allclose(p0, keys[0].pos, atol=1e-6)            # anahtar karelerden geçer
+        np.testing.assert_allclose(p1, keys[-1].pos, atol=1e-6)
+        self.assertAlmostEqual(f1, 70.0)
+        self.assertAlmostEqual(h1, 1.0)
+        pts = np.array([sp.sample(s)[0] for s in np.linspace(0, sp.length, 101)])
+        steps = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+        self.assertLess(steps.max() / steps.mean(), 1.15)                 # yay uzunluğuyla sabit hız
+        _p, _l, _f, hm = sp.sample(sp.length * 0.8)
+        self.assertTrue(hm > 23.0 or hm < 1.0)                              # saat gece yarısından sarar
+        rc = Recorder(tempfile.mkdtemp())
+        cam = types.SimpleNamespace(pos=np.zeros(3, np.float32), target=np.ones(3, np.float32), fov=55.0)
+        rc.add(cam, 10.0)
+        cam.pos = np.array((5.0, 1.0, 0.0), np.float32)
+        rc.add(cam, 11.0)
+        rc.save("deneme")
+        r2 = Recorder(rc.folder)
+        self.assertEqual(r2.load("deneme"), 2)
+        d = r2.play()
+        self.assertTrue(r2.update(d * 0.5, cam))
+        self.assertFalse(r2.update(d, cam) and r2.playing)
+        np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
+
+
 class IKTest(unittest.TestCase):
     def test_two_bone_roundtrip(self):
         from aetherx.engine.ik import fk_ankle, two_bone
@@ -957,6 +990,15 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(any("toz çarpanı" in ln for ln, _k in c.lines[-3:]))
         self.assertTrue(c.submit("rover"))
         self.assertTrue(any("tırmanış" in ln for ln, _k in c.lines[-2:]))
+        self.assertTrue(c.submit("rec key"))
+        self.v.cam.pos = self.v.cam.pos + np.array((4.0, 0.0, 0.0), np.float32)
+        self.assertTrue(c.submit("rec key"))
+        self.assertTrue(c.submit("rec play 1"))
+        self.v.sync(0.5)
+        self.assertTrue(self.v.recorder.playing)
+        self.v.sync(0.6)
+        self.assertFalse(self.v.recorder.playing)
+        self.v.recorder.clear()
         self.assertTrue(c.submit("moons"))
         self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
         self.ex.sol = lambda: 0

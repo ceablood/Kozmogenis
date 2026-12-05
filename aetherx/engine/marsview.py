@@ -93,6 +93,12 @@ class MarsView:
         from .terramechanics import Terramechanics
         self.terra = Terramechanics(len(self.vehicle.wheels), soil_at=self._soil_at)
         self.terra.on_slip = lambda s, soil: events.emit("rover.slip", slip=round(s, 2), soil=soil)
+        from .recorder import Recorder
+        try:
+            from ..config import SAVE_DIR
+            self.recorder = Recorder(str(SAVE_DIR / "kamera_yollari"))
+        except Exception:
+            self.recorder = Recorder()
         from .props import Props
         self.props = Props(self)
         from .cinematic import PhotoMode, colony_flyover
@@ -230,7 +236,9 @@ class MarsView:
             events.emit("sky.transit", moon=who.name, cover=round(loss, 3))
         self._transit_prev = loss
         # kamera: fotoğraf kipi > tanıtım uçuşu > oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
-        if self.photo.active:
+        if self.recorder.playing and self.recorder.update(dt, self.cam):
+            pass                                             # kayıtlı kamera yolu oynatılıyor (recorder.py)
+        elif self.photo.active:
             if self.photo.hour is not None:
                 self.r.env.update(self.photo.hour, getattr(ex, "dust_level", 0.12), 0.0)
             self.photo.apply(self.cam)
