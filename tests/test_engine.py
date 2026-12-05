@@ -342,6 +342,57 @@ class MarsViewTest(unittest.TestCase):
             self.v.gfx.get = old
             self.v.gfx.apply(self.v)
 
+    def _with_gfx(self, **over):
+        v = self.v
+        old_get, old_q = v.gfx.get, v.r.quality
+        v.gfx.get = lambda k: over.get(k)
+        v.r.quality = "medium"                               # düşük kalitede bu etkiler kapalıdır
+
+        def restore():
+            v.gfx.get, v.r.quality = old_get, old_q
+            v.gfx.apply(v)
+        self.addCleanup(restore)
+
+    def test_auto_exposure_adapts(self):
+        self._with_gfx(gpu_autoexp=True)
+        v, ae = self.v, self.v.r.post.autoexp
+        self.ex._hour = 12.0
+        ae.reset = True
+        v.sync(1 / 30)
+        v.render(self.fb, (320, 180))
+        day = ae.read()
+        self.assertTrue(0.6 < day[0] < 1.6, day)              # öğlen: ortam pozlaması zaten doğru → oran ≈ 1
+        self.ex._hour = 23.0
+        v.sync(1 / 30)
+        v.render(self.fb, (320, 180))
+        k1 = ae.read()[0]
+        self.assertLess(abs(k1 - day[0]), 0.25)              # tek karede sıçramaz (karanlığa yavaş uyum)
+        for _ in range(4):
+            v.sync(1 / 30)
+            v.render(self.fb, (320, 180))
+        k2, avg, tgt = ae.read()
+        self.assertGreater(tgt, day[0])                      # gece: hedef daha açık
+        self.assertGreaterEqual(k2, k1 - 1e-4)
+        self.assertLessEqual(tgt, 2 ** ae.range_ev + 1e-3)
+        self.ex._hour = 10.0
+
+    def test_flare_and_motion_blur(self):
+        self._with_gfx(gpu_flare=True, gpu_mblur=True)
+        v = self.v
+        post = v.r.post
+        post.mblur.reset = True
+        v.sync(1 / 30)
+        v.render(self.fb, (320, 180))
+        self.assertFalse(post.mblur.last_active)             # ilk karede önceki matris yok
+        v.render(self.fb, (320, 180))
+        self.assertTrue(post.mblur.last_active)
+        self.assertIsNotNone(post.flare.tex)
+        a = np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3].astype(np.int16)
+        self.assertGreater(a.std(), 3.0)
+        post.mblur.note_camera(v.cam.pos + 50.0)             # ışınlanma: bulanıklık bir kare atlanır
+        v.render(self.fb, (320, 180))
+        self.assertFalse(post.mblur.last_active)
+
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
         self.ex._hour = 11.0

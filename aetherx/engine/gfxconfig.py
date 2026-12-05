@@ -13,13 +13,17 @@ Her değer gerçek bir düğmeye bağlıdır:
   gpu_target    dinamik çözünürlüğün hedef FPS'i (30/45/60)
   gpu_particles parçacık yoğunluğu çarpanı
   gpu_interiors yapı paneli açıkken iç mekânı göster
+  gpu_autoexp   göz uyumu (exposure.AutoExposure; düşük kalitede kapalı)
+  gpu_flare     mercek parlaması (lensflare.LensFlare; düşük kalitede kapalı)
+  gpu_mblur     kamera hareket bulanıklığı (motionblur.MotionBlur; varsayılan kapalı)
 "auto" değeri olan alanlar kalite kademesinin varsayılanını korur.
 """
 from . import renderer as R
 from .shadows import SIZES
 
 DEFAULTS = {"gpu_shadows": "auto", "gpu_ssao": True, "gpu_rays": True, "gpu_bloom": 1.0, "gpu_fxaa": True, "gpu_view": "auto",
-            "gpu_scale": "auto", "gpu_target": 45, "gpu_particles": 1.0, "gpu_interiors": True}
+            "gpu_scale": "auto", "gpu_target": 45, "gpu_particles": 1.0, "gpu_interiors": True,
+            "gpu_autoexp": True, "gpu_flare": True, "gpu_mblur": False}
 SHADOW_CHOICES = ("auto", 0, 1024, 2048, 3072)
 VIEW_CHOICES = ("auto", 160, 260, 420, 600)
 SCALE_CHOICES = ("auto", 0, 0.67, 0.8, 1.0)
@@ -83,6 +87,15 @@ class GpuGraphics:
         r.post.rays = bool(self.value("gpu_rays")) and q != "low"
         r.post.bloom_k = BLOOM_BASE * float(self.value("gpu_bloom"))
         r.post.fxaa = bool(self.value("gpu_fxaa"))
+        ae = bool(self.value("gpu_autoexp")) and q != "low"
+        if ae and not r.post.autoexp.enabled:
+            r.post.autoexp.reset = True
+        r.post.autoexp.enabled = ae
+        r.post.flare.enabled = bool(self.value("gpu_flare")) and q != "low"
+        mb = bool(self.value("gpu_mblur"))
+        if mb and not r.post.mblur.enabled:
+            r.post.mblur.reset = True
+        r.post.mblur.enabled = mb
         vd = self.value("gpu_view")
         r.view_dist = R.VIEW_DIST.get(q, 300.0) if vd == "auto" else float(vd)
         view.cam.far = max(600.0, r.view_dist * 3.5)

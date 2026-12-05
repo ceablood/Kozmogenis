@@ -154,13 +154,19 @@ uniform vec3 u_gain;
 uniform float u_time;
 uniform sampler2D u_rays;
 uniform float u_rays_on;
+uniform sampler2D u_autoexp;     // 1×1 göz uyumu oranı (exposure.py)
+uniform float u_auto_on;
+uniform sampler2D u_flare;       // mercek parlaması (lensflare.py)
+uniform float u_flare_k;
 void main() {
     vec3 c = texture(u_hdr, v_uv).rgb;
     float ao = texture(u_ao, v_uv).r;
     if (u_rays_on > 0.5) c += texture(u_rays, v_uv).rgb;
     c *= mix(1.0, ao, u_ao_k);
     c += texture(u_bloom, v_uv).rgb * u_bloom_k;
-    vec3 m = tonemap(c, u_exposure);
+    c += texture(u_flare, v_uv).rgb * u_flare_k;
+    float ex = u_exposure * mix(1.0, texture(u_autoexp, vec2(0.5)).r, u_auto_on);
+    vec3 m = tonemap(c, ex);
     // renk derecelendirme: gölgelere hafif soğuk kaldırma, ışıklara sıcak kazanç (Mars sinematik görünümü)
     float l = luma(m);
     m = m * mix(u_lift, u_gain, smoothstep(0.0, 1.0, l)) + u_lift * 0.04 * (1.0 - l);

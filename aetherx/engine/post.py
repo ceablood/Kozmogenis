@@ -50,6 +50,19 @@ class PostFX:
         self.fxaa = True
         self.ssao = quality in ("high", "ultra", "medium")
         self.bloom_levels = {"low": 3, "medium": 4, "high": 5, "ultra": 6}.get(quality, 5)
+        # ek etkiler (ayrı modüller): göz uyumu, mercek parlaması, kamera hareket bulanıklığı
+        from .exposure import AutoExposure
+        from .lensflare import LensFlare
+        from .motionblur import MotionBlur
+        self.autoexp = AutoExposure(ctx, res, quad)
+        self.autoexp.enabled = quality in ("medium", "high", "ultra")
+        self.flare = LensFlare(ctx, res)
+        self.flare.enabled = quality in ("high", "ultra")
+        self.mblur = MotionBlur(ctx, res)
+        self.one = ctx.texture((1, 1), 4, dtype="f4", data=np.ones(4, F32).tobytes())   # kapalı etkiler için yer tutucu
+        self.black = ctx.texture((1, 1), 4, dtype="f1", data=bytes(4))
+        self.dt = 1.0 / 60.0
+        self.vp = None
 
     # ------------------------------------------------------------ hedefler
     def _tex(self, size, comps=4, dtype="f2"):
@@ -95,7 +108,7 @@ class PostFX:
         self.quad.render(prog.prog)
 
     # ------------------------------------------------------------ zincir
-    def run(self, hdr, depth, cam_proj, target_fb, target_size, time=0.0, flip=False):
+    def run(self, hdr, depth, cam_proj, target_fb, target_size, time=0.0, flip=False, vp=None, dt=None):
         ctx = self.ctx
         ctx.disable(ctx.DEPTH_TEST)
         ctx.disable(ctx.BLEND)
@@ -133,21 +146,32 @@ class PostFX:
             self._pass(self.p_dof, self.dof_fb, (w, h), u_src=hdr, u_depth=depth, u_near_far=self.near_far,
                        u_focus=self.dof_focus, u_aperture=self.dof_aperture, u_texel=(1.0 / w, 1.0 / h))
             src_hdr = self.dof_tex
+        if vp is not None:
+            src_hdr = self.mblur.run(self, src_hdr, depth, vp)
+        ae = None
+        if self.autoexp.enabled:
+            ae = self.autoexp.update(hdr, self.exposure, self.dt if dt is None else dt)
+        flare = None
+        if self.flare.enabled and self.flare.strength > 0 and len(self.chain) > 1:
+            flare = self.flare.run(self, self.chain[1][0], depth, self.sun_uv, w / max(1, h), time)
         self._pass(self.p_comp, self.ldr_fb, (w, h), u_hdr=src_hdr, u_ao=self.ao, u_bloom=self.chain[0][0], u_depth=depth,
                    u_exposure=self.exposure, u_bloom_k=self.bloom_k, u_ao_k=self.ao_k if self.ssao else 0.0,
                    u_vignette=self.vignette, u_grain=self.grain, u_saturation=self.saturation, u_lift=self.lift,
-                   u_gain=self.gain, u_time=time, u_rays=self.ray_tex, u_rays_on=1.0 if rays_on else 0.0)
+                   u_gain=self.gain, u_time=time, u_rays=self.ray_tex, u_rays_on=1.0 if rays_on else 0.0,
+                   u_autoexp=ae if ae is not None else self.one, u_auto_on=1.0 if ae is not None else 0.0,
+                   u_flare=flare if flare is not None else self.black, u_flare_k=self.flare.strength if flare is not None else 0.0)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
                    u_on=1.0 if self.fxaa else 0.0)
         if self.debug_view:
             self._debug(hdr, depth, target_fb, target_size, rays_on)
 
-    DEBUG_MODES = {"depth": 1, "ao": 2, "bloom": 3, "shadow": 4, "lum": 5, "rays": 6}
+    DEBUG_MODES = {"depth": 1, "ao": 2, "bloom": 3, "shadow": 4, "lum": 5, "rays": 6, "flare": 3}
 
     def _debug(self, hdr, depth, target_fb, target_size, rays_on):
         mode = self.DEBUG_MODES.get(self.debug_view)
         src = {"depth": depth, "ao": self.ao, "bloom": self.chain[0][0], "shadow": self.shadow_tex, "lum": hdr,
-               "rays": self.ray_tex if rays_on else None}.get(self.debug_view)
+               "rays": self.ray_tex if rays_on else None,
+               "flare": self.flare.tex if self.flare.enabled else None}.get(self.debug_view)
         if mode is None or src is None:
             return
         cmp = None
@@ -164,3 +188,6 @@ class PostFX:
             fb.release()
             t.release()
         self.targets = []
+        self.autoexp.release()
+        self.one.release()
+        self.black.release()

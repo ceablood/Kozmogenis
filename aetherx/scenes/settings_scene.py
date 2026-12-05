@@ -188,6 +188,12 @@ class SettingsScene(Scene):
                     lambda v: self.sset("gpu_particles", round(v, 2)), 0.25, 2.0, lambda v: f"×{v:.2f}")
         self.toggle("Yapı iç mekânları", "Bir yapının paneli açıkken içini 3B göster.", SET.get("gpu_interiors"),
                     lambda v: (SET.set("gpu_interiors", v), self.changed()))
+        self.toggle("Göz uyumu (oto pozlama)", "Karanlık/aydınlık geçişlerde pozlama yavaşça uyum sağlar.",
+                    SET.get("gpu_autoexp"), lambda v: (SET.set("gpu_autoexp", v), self.changed()))
+        self.toggle("Mercek parlaması", "Güneşe bakarken kamera merceği yansımaları ve kırınım yıldızı.",
+                    SET.get("gpu_flare"), lambda v: (SET.set("gpu_flare", v), self.changed()))
+        self.toggle("Hareket bulanıklığı", "Hızlı kamera dönüşlerinde film kamerası bulanıklığı (180° deklanşör).",
+                    SET.get("gpu_mblur"), lambda v: (SET.set("gpu_mblur", v), self.changed()))
 
     def _gpu_status(self):
         from ..engine import context as _ctx

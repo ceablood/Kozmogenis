@@ -10,7 +10,7 @@ Komutlar:
   stats                 çizim çağrısı, üçgen, ayıklanan nesne, ışık, geçiş süreleri, çözünürlük
   prof [on|off]         CPU/GPU zamanlama katmanı (GPU zaman sorguları; açıkken küçük bir ek yük vardır)
   gfx [anahtar [değer]] 3B MOTOR ayarlarını oku/yaz (ayarlar sayfasındakilerle aynı anahtarlar)
-  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays
+  view [ad]             ara tampon görünümü: normal, depth, ao, bloom, shadow, lum, rays, flare
   wire                  tel kafes çizimi aç/kapa
   time [saat|off]       gökyüzü saatini geçici olarak sabitle (oyun saati değişmez)
   weather [durum]       hava durumunu göster / zorla (clear, hazy, regional, global, auto)
@@ -29,8 +29,8 @@ import math
 import os
 
 GFX_KEYS = ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
-            "gpu_particles", "gpu_interiors")
-VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays")
+            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur")
+VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare")
 WEATHER = ("clear", "hazy", "regional", "global", "auto")
 
 
@@ -171,6 +171,12 @@ class Console:
                  f"çözünürlük {st.get('res')} (ölçek {v.r.render_scale:.2f})")
         self.out(f"işlemci: gölge {st.get('ms_shadow', 0):.1f} ms · sahne {st.get('ms_scene', 0):.1f} ms · "
                  f"son işlem {st.get('ms_post', 0):.1f} ms")
+        ae = v.r.post.autoexp
+        if ae.enabled:
+            k, avg, tgt = ae.read()
+            self.out(f"göz uyumu ×{k:.2f} ({math.log2(max(k, 1e-6)):+.2f} EV) · ortalama parlaklık {avg:.3f} · hedef ×{tgt:.2f}")
+        self.out(f"mercek parlaması {'açık' if v.r.post.flare.enabled else 'kapalı'} · hareket bulanıklığı "
+                 f"{'açık' if v.r.post.mblur.enabled else 'kapalı'}")
         ts = getattr(v.terrain, "stats", {})
         if ts:
             self.out(f"arazi yamaları {ts.get('patches', 0)} · parçacık çarpanı {v.particles.k:.2f}")

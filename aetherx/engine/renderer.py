@@ -90,6 +90,8 @@ class Renderer:
         self._frame = {}
         self.cam = None
         self.exposure_ev = 0.0                # fotoğraf kipi EV kaydırması
+        self._was_indoor = False
+        self._last_post = None
 
     # ------------------------------------------------------------ hedefler
     def resize(self, w, h):
@@ -294,7 +296,16 @@ class Renderer:
         self.post.sun_uv = sun_uv
         self.post.rays_k = 0.0 if indoor is not None else env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
         self.post.shadow_tex = self.shadows.tex
-        self.post.run(self.hdr, self.depth, proj, target_fb, target_size, env.time, flip)
+        self.post.mblur.note_camera(cam.pos)
+        if indoor is not None and not self._was_indoor:            # iç/dış geçişinde göz uyumu ve bulanıklık sıfırlanır
+            self.post.autoexp.reset = self.post.mblur.reset = True
+        elif indoor is None and self._was_indoor:
+            self.post.autoexp.reset = self.post.mblur.reset = True
+        self._was_indoor = indoor is not None
+        now = time.perf_counter()
+        dt = 1.0 / 60.0 if self._last_post is None else min(0.25, now - self._last_post)
+        self._last_post = now
+        self.post.run(self.hdr, self.depth, proj, target_fb, target_size, env.time, flip, vp=vp, dt=dt)
 
     def release(self):
         for o in (self.fbo, self.hdr, self.depth):
