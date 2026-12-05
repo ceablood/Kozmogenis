@@ -32,6 +32,7 @@ from .terrain import Terrain
 F32 = np.float32
 ROLE_ACCENT = {"engineer": "suit_orange", "scientist": "accent_cyan", "pilot": "rocket_red", "doctor": "hab",
                "miner": "yellow"}
+ANIMATED = {"pencere", "izleyici_panel", "izleyici_cerceve", "canak", "canak_besleme", "hangar_kapisi", "isaret"}
 JOB_ANIM = {"dig": "dig", "scan": "scan", "talk": "talk", "lift": "work", "repair": "work", "build": "work",
             "water": "scan", "type": "work", "carry": "walk"}
 
@@ -59,6 +60,8 @@ class MarsView:
         self._foot_phase = 0.0
         self._devil_t = 30.0
         self._track_t = 0.0
+        from .props import Props
+        self.props = Props(self)
         from .cinematic import PhotoMode, colony_flyover
         self.photo = PhotoMode()
         self.flyover = None if self.ex.st.get("flyover_done") else colony_flyover(self.world)
@@ -148,7 +151,8 @@ class MarsView:
                 for c in n.walk():
                     static_nodes.add(id(c))
         made, merged = batch(self.scene, res, res.mesh_data,
-                             lambda node, comp: id(node) in static_nodes and node.name != "pencere" and not comp.material.transparent)
+                             lambda node, comp: id(node) in static_nodes and not comp.material.transparent
+                             and node.name not in ANIMATED)
         self.batch_info = (made, merged)
         for n in root.walk():
             for c in n.components:
@@ -248,6 +252,8 @@ class MarsView:
                         tz = rv.z - math.sin(rv.heading) * sx
                         self.terrain.paint_track(tx, tz, 0.5, 0.55)
         self.terrain.flush()
+        focus = [(p.x, p.y, p.z)] + ([(rv.x, rv.y, rv.z)] if rv is not None else [])
+        self.props.update(dt, self.r.env, focus)
         # roket
         a = ex.ascent
         if a is not None:

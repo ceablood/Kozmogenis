@@ -147,3 +147,86 @@ class GpuTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeExplore:
+    """MarsView'in okuduğu kadar keşif ekranı (GPU testleri için)."""
+
+    def __init__(self):
+        import types
+        from aetherx.mars.world import World
+        from aetherx.mars.player import Player
+        from aetherx.mars.render import Camera as SoftCam
+        from aetherx.mars.rover import Rover
+        from aetherx.mars.ascent import Ascent
+        self.world = World()
+        self.player = Player(self.world, 3.0, 9.0, math.pi)
+        self.rover = Rover(self.world, 7.0, 9.5, -math.pi / 2)
+        self.ascent = Ascent()
+        self.st = {"flyover_done": True}
+        self.modules = {}
+        self.r = types.SimpleNamespace(cam=SoftCam())
+        self.r.cam.snap(3.0, 0.0, 9.0)
+        self._hour = 10.0
+        self.dust_level = 0.12
+
+    def hour(self):
+        return self._hour
+
+
+class MarsViewTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from aetherx.engine import context
+        g = context.create_standalone_context()
+        if g is None:
+            raise unittest.SkipTest("OpenGL 3.3 bağlamı yok")
+        from aetherx.engine.marsview import MarsView
+        cls.ctx = g.ctx
+        cls.ex = FakeExplore()
+        cls.v = MarsView(cls.ctx, cls.ex, "low")
+        cls.out = cls.ctx.texture((320, 180), 4)
+        cls.fb = cls.ctx.framebuffer(color_attachments=[cls.out])
+
+    def test_frame_and_batching(self):
+        self.v.sync(1 / 30)
+        st = self.v.render(self.fb, (320, 180))
+        made, merged = self.v.batch_info
+        self.assertGreater(merged, made)                    # birleştirme gerçekten çağrı sayısını azaltıyor
+        self.assertGreater(st["triangles"], 10000)
+        self.assertIsNotNone(self.v.last)
+
+    def test_drone_completes_flight(self):
+        d = self.v.props.drone
+        d.timer = 0.0
+        for _ in range(60 * 200):
+            d.update(1 / 20)
+            if d.flights:
+                break
+        self.assertEqual(d.flights, 1)
+        self.assertEqual(d.state, "charge")
+
+    def test_solar_trackers_follow_sun(self):
+        pr = self.v.props
+        self.assertGreater(len(pr.trackers), 10)
+        self.ex._hour = 9.0
+        self.v.sync(0.1)
+        q1 = pr.trackers[0][0].rot.copy()
+        self.ex._hour = 15.0
+        self.v.sync(0.1)
+        self.assertGreater(float(np.abs(pr.trackers[0][0].rot - q1).max()), 0.05)
+
+    def test_weather_and_photo(self):
+        from aetherx.engine.weather import Weather
+        w = Weather()
+        w.force("regional")
+        for h in range(30):
+            w.update(1.0, h % 24, 0.1)
+        self.assertGreater(w.tau(), 1.5)
+        self.assertLess(w.solar_factor(math.radians(60)), 0.3)
+        self.v.photo.enter(self.v.cam)
+        self.v.photo.aperture = 1.0
+        self.v.sync(0.1)
+        self.v.render(self.fb, (320, 180))
+        self.assertIsNotNone(self.v.focus_at_center())
+        self.v.photo.exit()

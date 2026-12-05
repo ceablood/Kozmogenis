@@ -151,7 +151,7 @@ def habitat(r=5.0, key="hab"):
     m.add("airlock_lamp", lambda: MS.box(0.4, 0.1, 0.1), "lamp", T(0, 2.4, -r - 2.15), shadow=False)
     m.add("ladder", lambda: _ladder(1.34 + r * 0.6), "steel", T(r * 0.72, 0, r * 0.72, ry=math.pi / 4))
     m.add("antenna", lambda: MS.cylinder(0.04, 2.2, 6), "steel", T(1.2, 1.34 + r * 0.92, 0.6))
-    m.add("beacon", lambda: MS.uv_sphere(0.08, 10, 6), "beacon", T(1.2, 1.34 + r * 0.92 + 2.25, 0.6), shadow=False)
+    m.add("beacon", lambda: MS.uv_sphere(0.08, 10, 6), "beacon", T(1.2, 1.34 + r * 0.92 + 2.25, 0.6), shadow=False, name="isaret")
     m.light((0, 2.6, -r - 2.6), (1.0, 0.8, 0.6), 4.0, 8.0)
     return m
 
@@ -173,7 +173,7 @@ def control_center(w=12.0, d=9.0):
     m.add("cc_mast", lambda: MS.cylinder(0.07, 5.0, 8), "steel", T(w / 2 - 1.2, 3.4, d / 2 - 1.2))
     m.add("cc_dish", lambda: _dish(1.0, 0.3), "aluminum", T(-w / 2 + 1.8, 3.6, d / 2 - 1.8, rx=-0.7))
     m.add("cc_dish_arm", lambda: MS.cylinder(0.06, 0.6, 8), "steel", T(-w / 2 + 1.8, 3.45, d / 2 - 1.8))
-    m.add("cc_beacon", lambda: MS.uv_sphere(0.1, 10, 6), "beacon", T(w / 2 - 1.2, 8.5, d / 2 - 1.2), shadow=False)
+    m.add("cc_beacon", lambda: MS.uv_sphere(0.1, 10, 6), "beacon", T(w / 2 - 1.2, 8.5, d / 2 - 1.2), shadow=False, name="isaret")
     for x in (-3.5, 0.0, 3.5):                               # çatı cihazları
         m.add("cc_unit", lambda: MS.rounded_box(1.2, 0.6, 0.9, 0.08, 2), "aluminum", T(x, 3.75, -d / 2 + 1.0))
     m.light((0, 2.8, -d / 2 - 1.0), (0.85, 0.9, 1.0), 5.0, 10.0)
@@ -219,8 +219,9 @@ def energy_center(w=16.0, d=14.0):
         for b in range(3):
             px, pz = -w / 2 + 2.2 + a * 3.7, -d / 2 + 2.6 + b * 4.3
             m.add("sol_post", lambda: MS.cylinder(0.07, 1.1, 8), "steel", T(px, 0, pz))
-            m.add("sol_panel", lambda: MS.box(3.2, 0.06, 2.1, 0.5), "solar", T(px, 1.25, pz, rx=-0.42))
-            m.add("sol_frame", lambda: _window_frame(3.2, 2.1, 0.06, 0.05), "aluminum", T(px, 1.25, pz, rx=-0.42 - math.pi / 2))
+            m.add("sol_panel", lambda: MS.box(3.2, 0.06, 2.1, 0.5), "solar", T(px, 1.25, pz, rx=-0.42), name="izleyici_panel")
+            m.add("sol_frame", lambda: _window_frame(3.2, 2.1, 0.06, 0.05), "aluminum", T(px, 1.25, pz, rx=-0.42 - math.pi / 2),
+                  name="izleyici_cerceve")
     rx, rz = w / 2 - 2.2, 0.0
     m.add("reac_base", lambda: MS.cylinder(2.3, 0.4, 40), "pad", T(rx, -0.1, rz))
     m.add("reac_body", lambda: MS.cylinder(1.6, 3.0, 40).compute_tangents(), "aluminum", T(rx, 0.3, rz))
@@ -240,7 +241,7 @@ def hangar(w=13.0, d=10.0, h=6.0):
     m.add("hg_arch", lambda: _arch(w, d, h), "aluminum", T(0, 0.05))
     m.add("hg_back", lambda: _arch_end(w, h), "hab", T(0, 0.05, d / 2 - 0.01))
     m.add("hg_front_l", lambda: _arch_end(w, h, open_w=7.4), "hab", T(0, 0.05, -d / 2 + 0.01, ry=math.pi))
-    m.add("hg_door", lambda: MS.box(7.2, 4.3, 0.12, 0.5), "yellow", T(0, 2.2, -d / 2 - 0.05))
+    m.add("hg_door", lambda: MS.box(7.2, 4.3, 0.12, 0.5), "yellow", T(0, 2.2, -d / 2 - 0.05), name="hangar_kapisi")
     for x in (-3.8, 3.8):
         m.add("hg_rail", lambda: MS.box(0.2, 4.6, 0.2), "steel", T(x, 2.3, -d / 2 - 0.12))
     m.add("hg_charger", lambda: MS.rounded_box(0.6, 1.6, 0.4, 0.08, 2), "steel", T(w / 2 - 0.2, 0.85, -d / 2 - 1.5))
@@ -348,10 +349,12 @@ def comms_tower(h=14.0):
     m.add("ct_base", lambda: MS.cylinder(1.3, 0.5, 24), "pad", T(0, -0.1))
     m.add("ct_lattice", lambda: _lattice(h - 2.0, 1.2, 8, 0.05), "steel", T(0, 0.4))
     m.add("ct_cabin", lambda: MS.rounded_box(1.2, 1.0, 1.2, 0.08, 2), "hab", T(0, 0.9))
-    m.add("ct_dish", lambda: _dish(1.6, 0.45, 40), "aluminum", T(0, h - 1.0, 0.4, rx=-1.0))
-    m.add("ct_feed", lambda: MS.cylinder(0.04, 1.2, 6), "steel", T(0, h - 0.6, 0.9, rx=-1.0))
+    m.add("ct_dish", lambda: _dish(1.6, 0.45, 40).transform(M.rotate_x(-1.0)).transform(M.translate(0, 0, 0.4)), "aluminum",
+          T(0, h - 1.0, 0), name="canak")
+    m.add("ct_feed", lambda: MS.cylinder(0.04, 1.2, 6).transform(M.rotate_x(-1.0)).transform(M.translate(0, 0.4, 0.9)), "steel",
+          T(0, h - 1.0, 0), name="canak_besleme")
     m.add("ct_mast", lambda: MS.cylinder(0.05, 2.4, 6), "steel", T(0, h - 1.6))
-    m.add("ct_beacon", lambda: MS.uv_sphere(0.12, 10, 6), "beacon", T(0, h + 0.85), shadow=False)
+    m.add("ct_beacon", lambda: MS.uv_sphere(0.12, 10, 6), "beacon", T(0, h + 0.85), shadow=False, name="isaret")
     m.light((0, h + 0.85, 0), (1.0, 0.25, 0.15), 6.0, 10.0, flicker=0.6)
     return m
 
@@ -365,7 +368,7 @@ def launch_pad(r=9.0):
         m.add("lp_mark", lambda: MS.box(1.2, 0.04, 0.35), "yellow", T(math.cos(a) * (r - 0.9), 0.37, math.sin(a) * (r - 0.9), ry=-a))
     m.add("lp_tower", lambda: _lattice(17.0, 1.6, 10, 0.07), "rocket_red", T(r - 2.4, 0.35, 0))
     m.add("lp_arm", lambda: MS.box(2.6, 0.3, 0.6), "steel", T(r - 3.6, 13.5, 0))
-    m.add("lp_beacon", lambda: MS.uv_sphere(0.14, 10, 6), "beacon", T(r - 2.4, 17.6, 0), shadow=False)
+    m.add("lp_beacon", lambda: MS.uv_sphere(0.14, 10, 6), "beacon", T(r - 2.4, 17.6, 0), shadow=False, name="isaret")
     for a in (0.6, 2.2, 3.8, 5.4):
         m.add("lp_lamp", lambda: MS.cylinder(0.06, 4.0, 8), "steel", T(math.cos(a) * (r + 0.8), 0, math.sin(a) * (r + 0.8)))
         m.add("lp_lamp_h", lambda: MS.box(0.5, 0.25, 0.25), "lamp", T(math.cos(a) * (r + 0.8), 4.0, math.sin(a) * (r + 0.8)), shadow=False)
@@ -523,3 +526,20 @@ STRUCTURE_MODELS = {
     "comms": lambda s: comms_tower(s["h"]),
     "pad": lambda s: launch_pad(s["w"] / 2),
 }
+
+
+# ============================================================================ keşif dronu
+def drone():
+    """Ingenuity benzeri eş eksenli helikopter dronu (NASA Ingenuity: 1,8 kg, 1,2 m pervane, ~2.400 dev/dk).
+    Pervaneler ayrı parçalar (rotor_ust / rotor_alt): props.py döndürür."""
+    m = Model("keşif dronu")
+    m.add("dr_body", lambda: MS.rounded_box(0.22, 0.16, 0.2, 0.03, 2), "rover", T(0, 0.38), name="govde")
+    m.add("dr_mast", lambda: MS.cylinder(0.02, 0.42, 8), "steel", T(0, 0.46), name="direk")
+    m.add("dr_solar", lambda: MS.box(0.3, 0.015, 0.18), "solar", T(0, 0.9), name="panel")
+    for i in range(4):
+        a = i / 4 * math.tau + math.pi / 4
+        m.add("dr_leg", lambda: MS.tube([(0, 0.32, 0), (0.32, 0.0, 0)], 0.008, 5), "aluminum", T(ry=-a), name="bacak")
+    for nm, y in (("rotor_alt", 0.62), ("rotor_ust", 0.74)):
+        m.add("dr_rotor", lambda: MS.MeshData.merge([MS.box(1.2, 0.008, 0.07), MS.cylinder(0.03, 0.03, 10).translated(0, -0.015, 0)]),
+              "rover_frame", T(0, y), name=nm)                     # iki kanatlı pervane + göbek
+    return m
