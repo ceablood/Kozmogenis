@@ -23,6 +23,8 @@ Komutlar:
   lights                bu karedeki yerel ışıklar
   shot                  ekran görüntüsünü kaydet
   mars                  Mars24: Ls, mevsim, güneş-altı enlemi, ışınım, güneşin yeri
+  pick [x y]            ekrandaki nesneyi seç (GPU kimlik tamponu); varsayılan ekran ortası
+  export [dosya] [m]    sahneyi glTF 2.0 (.glb) olarak dışa aktar; m = oyuncu çevresi yarıçapı
   bench [kare] [senaryo] kıyaslama: sabit kamera yolu; FPS, %1 düşük, p95 (gunduz/gun_batimi/gece/firtina)
   clouds [0..1|auto]    su buzu bulutları: örtme, mevsim (günöte kuşağı), alacakaranlık ışığı
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
@@ -67,7 +69,7 @@ class Console:
         self.scroll = 0
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
-                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "clear"):
+                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -282,6 +284,34 @@ class Console:
         r = Benchmark(v, fb, size).run(scenario, max(10, min(2000, int(frames))), warmup=5)
         for ln in format_report([r], system_info(v.ctx)).split("\n"):
             self.out(ln, "info")
+
+    def c_pick(self, x=None, y=None):
+        v = self._need_view()
+        if getattr(v, "picker", None) is None:
+            from .picking import Picker
+            v.picker = Picker(v.ctx, v.res)
+        w, h = getattr(v, "_last_size", (0, 0))
+        if not w:
+            return self.err("henüz çizilmiş kare yok")
+        px = w // 2 if x is None else int(float(x))
+        py = h // 2 if y is None else int(float(y))
+        r = v.picker.pick(v, px, py, (w, h))
+        txt = f"seçilen: {r.label}"
+        if r.material is not None:
+            txt += f" · malzeme {r.material.name}"
+        if r.dist is not None:
+            txt += f" · {r.dist:.1f} m · konum ({r.world[0]:.1f}, {r.world[1]:.1f}, {r.world[2]:.1f})"
+        self.out(txt)
+        return r
+
+    def c_export(self, path="kozmogenis_sahne.glb", radius=None):
+        from .gltf import export_scene
+        v = self._need_view()
+        p = self.ex.player if self.ex is not None and hasattr(self.ex, "player") else None
+        center = (p.x, p.y, p.z) if (p is not None and radius is not None) else None
+        info = export_scene(v.scene, path, center=center, radius=float(radius) if radius is not None else None)
+        self.out(f"glTF yazıldı: {info['path']} · {info['bytes'] / 1e6:.1f} MB · {info['nodes']} düğüm, "
+                 f"{info['instances']} örnek, {info['meshes']} mesh, {info['materials']} malzeme")
 
     def c_clouds(self, arg=None):
         v = self._need_view()

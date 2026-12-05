@@ -591,6 +591,43 @@ class MarsViewTest(unittest.TestCase):
         self.assertGreater(float(px[..., :3].mean()), 0.0)     # içe saçılma var
         self.assertTrue(((px[..., 3] > 0.0) & (px[..., 3] <= 1.0)).all())   # geçirgenlik 0..1
 
+    def test_pick_and_export(self):
+        from aetherx.engine.console import Console
+        from aetherx.engine.gltf import read_glb
+        v = self.v
+        v.sync(1 / 30)
+        v.render(self.fb, (320, 180))
+        c = Console(v, self.ex, {})
+        r = c.c_pick()
+        self.assertIsNotNone(r)
+        self.assertTrue(r.label)
+        hits = 0
+        for x in range(20, 320, 40):                          # ekranda en az bir nesne seçilebilmeli
+            rr = v.picker.pick(v, x, 120, (320, 180))
+            hits += rr.node is not None
+        self.assertGreater(hits, 0)
+        path = os.path.join(tempfile.mkdtemp(), "sahne.glb")
+        p = self.ex.player
+        from aetherx.engine.gltf import export_scene
+        info = export_scene(v.scene, path, center=(p.x, p.y, p.z), radius=40.0)
+        doc, binary = read_glb(path)
+        self.assertEqual(doc["asset"]["version"], "2.0")
+        self.assertEqual(len(doc["nodes"]), info["nodes"] + info["instances"])
+        self.assertGreater(info["nodes"], 5)
+        self.assertEqual(doc["buffers"][0]["byteLength"], len(binary))
+        for acc in doc["accessors"]:
+            bv = doc["bufferViews"][acc["bufferView"]]
+            comps = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+            self.assertEqual(bv["byteLength"], acc["count"] * comps * 4)
+            self.assertLessEqual(bv["byteOffset"] + bv["byteLength"], len(binary))
+        prim = doc["meshes"][0]["primitives"][0]
+        pos = doc["accessors"][prim["attributes"]["POSITION"]]
+        self.assertEqual(len(pos["min"]), 3)
+        idx = doc["accessors"][prim["indices"]]
+        bv = doc["bufferViews"][idx["bufferView"]]
+        ids = np.frombuffer(binary[bv["byteOffset"]:bv["byteOffset"] + bv["byteLength"]], np.uint32)
+        self.assertLess(int(ids.max()), pos["count"])          # indeksler köşe sayısını aşmaz
+
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
         self.ex._hour = 11.0
