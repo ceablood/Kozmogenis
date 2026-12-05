@@ -606,7 +606,10 @@ class LifeScene(Scene):
         r = pygame.Rect(KX, KY, 780, KH)
         glass_panel(surf, r, C["gold"], 175, 16)
         draw_text(surf, "GEZEGENİN BİYOLOJİK TARİHİ", (r.x + 20, r.y + 14), 16, C["gold"], bold=True)
-        items = sorted(w.timeline, key=lambda e: e[0])
+        key = (id(w), id(w.timeline), len(w.timeline))
+        if getattr(self, "_tl_key", None) != key:              # her karede binlerce kaydı yeniden sıralama
+            self._tl_key, self._tl_sorted = key, sorted(w.timeline, key=lambda e: e[0])
+        items = self._tl_sorted
         y = r.y + 46
         nshow = 22
         if w.key == "earth":

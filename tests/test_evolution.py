@@ -121,5 +121,27 @@ class EvolutionEventsTest(unittest.TestCase):
         self.assertTrue(any(e[0] == "yakinsak" for e in ev.log))
 
 
+class PerformanceTest(unittest.TestCase):
+    def test_timeline_bounded_and_keeps_origin(self):
+        w = LifeWorld("dunya_benzeri", EventBus(), scenario=True)
+        w.TIMELINE_MAX = 300
+        for _ in range(40):
+            w.step(2e5)
+        self.assertLessEqual(len(w.timeline), 300 + 200)
+        self.assertTrue(any(k == "köken" for _, k, _, _ in w.timeline))
+
+    def test_bottleneck_logged_once_per_entry(self):
+        w = world("dunya_benzeri", 30)
+        names = [t for _, k, t, _ in w.timeline if k == "darboğaz"]
+        self.assertLess(len(names), len(w.species) * 3)
+
+    def test_mutation_respects_bounds(self):
+        rng = random.Random(1)
+        g = B.Genome(size=1.5, temp_tol=3.0)
+        for _ in range(200):
+            g = g.mutated(rng, 0.5)
+            self.assertTrue(-6.5 <= g.size <= 1.5 and 3 <= g.temp_tol <= 60 and 0 <= g.glow <= 1)
+
+
 if __name__ == "__main__":
     unittest.main()

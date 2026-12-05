@@ -278,6 +278,13 @@ class LifeWorld:
         self._storm_on = bool(self.weather)
         self._flush_evolution_log()
         self._population_events()
+        if len(self.timeline) > self.TIMELINE_MAX:              # bellek ve çizim süresi sınırsız büyümesin
+            keep = ("köken", "bilgi", "tarih")
+            real = [e for e in self.timeline if e[3] or e[1] in keep]
+            sim = [e for e in self.timeline if not (e[3] or e[1] in keep)]
+            self.timeline = real + sim[-(self.TIMELINE_MAX * 3 // 4):]
+
+    TIMELINE_MAX = 4000                    # en eski simülasyon kayıtları atılır; gerçek tarih kayıtları hep kalır
 
     def _flush_evolution_log(self):
         for kind, s, data in self.evo.log:

@@ -32,6 +32,7 @@ Birimler: biyokütle "göreli birim"dir (biyom kapasitesi 100). Yıllar oyun yı
 """
 from __future__ import annotations
 
+import copy
 import math
 import random
 from dataclasses import dataclass, field, replace
@@ -103,12 +104,20 @@ class Genome:
         return math.sqrt(d)
 
     def mutated(self, rng, rate=0.05):
-        g = replace(self)
-        for k in self.NUM:
-            v = getattr(g, k) + rng.gauss(0, rate) * self.SCALE[k] * 0.25
-            lo, hi = {"temp_opt": (-60, 130), "temp_tol": (3, 60), "size": (-6.5, 1.5)}.get(k, (0.0, 1.0))
-            setattr(g, k, min(hi, max(lo, v)))
+        # sıcak yol (tür başına nesil adımında 4 kez): replace() yerine sığ kopya, sınırlar önceden hesaplı.
+        # Rastgele sayı sırası eskisiyle aynıdır; sonuçlar birebir aynı kalır.
+        g = copy.copy(self)
+        d = g.__dict__
+        gauss = rng.gauss
+        for k, sc, lo, hi in _MUT:
+            v = d[k] + gauss(0, rate) * sc
+            d[k] = hi if v > hi else (lo if v < lo else v)
         return g
+
+
+_MUT = tuple((k, Genome.SCALE[k] * 0.25,
+              *{"temp_opt": (-60, 130), "temp_tol": (3, 60), "size": (-6.5, 1.5)}.get(k, (0.0, 1.0)))
+             for k in Genome.NUM)
 
 
 @dataclass
@@ -230,14 +239,18 @@ class Ecosystem:
         n = max(1, min(40, int(dt / 0.5) + 1))
         h = dt / n
         self._fit = {}                       # uygunluk önbelleği: genom ve çevre bir step() içinde değişmez
-        for _ in range(n):
-            self._substep(h)
-        self._fit = None
+        self._biomes = self.biomes()         # tür listesi ve canlılık da alt adımlarda değişmez
+        try:
+            for _ in range(n):
+                self._substep(h)
+        finally:
+            self._fit = None
+            self._biomes = None
 
     def _substep(self, h):
         env = self.env
         photo = resp = decomp = 0.0
-        for biome, sp in self.biomes().items():
+        for biome, sp in (getattr(self, "_biomes", None) or self.biomes()).items():
             K = self.capacity(biome)
             prod = [s for s in sp if s.genome.diet == "üretici"]
             P = sum(s.biomass for s in prod)
@@ -362,7 +375,12 @@ class Evolution:
             # darboğaz: küçük popülasyonda çeşitlilik azalır, sürüklenme artar
             if s.biomass < self.BOTTLENECK and s.variance > 0.3:
                 s.variance *= 0.6
-                self.log.append(("darbogaz", s, {"biyokutle": s.biomass}))
+                inb = self.__dict__.setdefault("_in_bn", set())
+                if s.sid not in inb:                        # zaman çizelgesine darboğaza girişte bir kez yazılır
+                    inb.add(s.sid)
+                    self.log.append(("darbogaz", s, {"biyokutle": s.biomass}))
+            elif s.biomass > 2 * self.BOTTLENECK:
+                self.__dict__.get("_in_bn", set()).discard(s.sid)
             drift = 0.05 / math.sqrt(max(0.05, s.biomass))
             rate = min(0.5, 0.02 * gens * s.variance + drift * math.sqrt(gens) * 0.2)
             # doğal seçilim: birkaç mutant dener, uygunluğu en yüksek olana doğru kayar
