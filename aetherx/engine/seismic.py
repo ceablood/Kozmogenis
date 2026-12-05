@@ -134,3 +134,23 @@ class Seismometer:
             return amp * np.exp(-x / 40.0) * np.sin(2 * math.pi * f * x) * (t >= t0)
 
         return t, noise + packet(q.t_p, q.pgv * 0.35, 1.2) + packet(q.t_s, q.pgv, 0.6)
+
+    def plot(self, q, path, size=(900, 260)):
+        """Sentetik sismogramı PNG olarak çizer: zaman ekseni, P ve S varış işaretleri. Döndürür: dosya yolu."""
+        import os
+        import pygame
+        t, y = self.trace(q, seconds=max(60.0, q.t_s * 1.25))
+        w, h = size
+        surf = pygame.Surface(size)
+        surf.fill((14, 12, 16))
+        amp = float(np.abs(y).max()) or 1.0
+        xs = (t / t[-1] * (w - 20) + 10).astype(int)
+        ys = (h / 2 - y / amp * (h / 2 - 20)).astype(int)
+        pygame.draw.line(surf, (60, 56, 64), (10, h // 2), (w - 10, h // 2))
+        for tm, col in ((q.t_p, (90, 170, 255)), (q.t_s, (255, 150, 70))):
+            x = int(tm / t[-1] * (w - 20) + 10)
+            pygame.draw.line(surf, col, (x, 8), (x, h - 8), 2)
+        pygame.draw.lines(surf, (225, 220, 210), False, list(zip(xs.tolist(), ys.tolist())), 1)
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        pygame.image.save(surf, path)
+        return path

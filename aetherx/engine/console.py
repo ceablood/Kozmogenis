@@ -33,10 +33,12 @@ Komutlar:
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
   wb [dogal|dunya|goz|K]  beyaz dengesi: doğal (Mars ışığı), dunya (D65'e tam Bradford uyarlaması), goz (CIECAM02
                         kısmi uyarlama), K = elle renk sıcaklığı; argümansız: sahne ışığının renk sıcaklığı
+  sun                   güneş takvimi: doğuş/batış, gün uzunluğu, öğle yüksekliği, alacakaranlık, sonraki olay
   comms                 Dünya bağlantısı: ışık gecikmesi, DTE penceresi, sonraki pencere, sonraki güneş kavuşumu
   sound [K]             Mars akustiği: ses hızı (sıcaklığa göre), gecikme, empedans farkı; bekleyen gecikmeli sesler
   dose [spe]            radyasyon dozimetresi (Curiosity RAD temelli): GCR oranı, güneş olayı, birikim, kariyer sınırı
-  seismo [test M km]    sismometre: son marsquake'ler (Mw, kaynak, S−P, yer hızı); test = elle olay (anında)
+  seismo [test M km|plot]  sismometre: son marsquake'ler (Mw, kaynak, S−P, yer hızı); test = elle olay;
+                        plot = son olayın sentetik sismogramı (PNG)
   rover                 teramekanik: zemin türü, tekerlek gömülmesi, patinaj, bu zeminde tırmanılabilir en dik eğim
   rec key|play [sn]|save ad|load ad|export [fps] [sn]|clear   kamera yolu kaydı (Catmull–Rom, sabit hız)
   sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
@@ -83,7 +85,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "sound", "comms", "clear"):
+                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "sound", "comms", "sun", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -366,6 +368,16 @@ class Console:
             v.wb.update(v.r.env, 1.0)
         self.out(v.wb.describe(v.r.env), "info")
 
+    def c_sun(self):
+        from .ephemeris import SunCalendar
+        v = self._need_view()
+        env = v.r.env
+        if env.sol is None:
+            return self.err("Mars saati yok (sol bilinmiyor)")
+        ck = type(env.clock)(env.clock.lat, env.clock.lon_e)      # ayrı saat: oyunun saat durumu bozulmasın
+        ck.msd0 = env.clock.msd0
+        self.out(SunCalendar(ck).describe(env.sol, env.hour), "info")
+
     def c_comms(self):
         from .astro import MarsSky
         from .comms import next_conjunction
@@ -420,6 +432,13 @@ class Console:
             q = sm.make(sol, v.r.env.hour, float(mag) if mag else 3.0, float(dist) if dist else 1600.0)
             sm.trigger(q, real_delay=False)
             return self.out(f"olay tetiklendi: {q.describe()}")
+        if action == "plot":
+            if not sm.log:
+                return self.err("çizilecek olay yok (önce 'seismo test')")
+            from ..config import SAVE_DIR
+            q = sm.log[-1]
+            path = sm.plot(q, str(SAVE_DIR / "sismogram" / f"sol{q.sol}_M{q.mag:.1f}.png"))
+            return self.out(f"sismogram kaydedildi: {path} (mavi P, turuncu S varışı)")
         self.out(f"Mw ≥ 3 beklenen: {gr_rate(3.0):.1f}/Mars yılı · Mw ≥ {sm.m_min:.0f}: "
                  f"{sm.rate_per_sol():.3f}/sol · yolda {len(sm.pending)} dalga")
         if not sm.log:

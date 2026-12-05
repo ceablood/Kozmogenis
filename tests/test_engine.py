@@ -651,6 +651,26 @@ class RecorderTest(unittest.TestCase):
         np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
 
 
+class EphemerisTest(unittest.TestCase):
+    def test_rise_set(self):
+        from aetherx.engine import ephemeris as E
+        from aetherx.engine.mars24 import MarsClock
+        self.assertEqual(E.rise_set(0.0, 0.0, 0.0), (6.0, 18.0))                # ekinokste ekvator: 12 saat
+        self.assertIsNone(E.rise_set(80.0, 20.0, 0.0))                          # kutup gündüzü
+        self.assertEqual(E.hour_angle(-80.0, 20.0, 0.0), -math.inf)             # kutup gecesi
+        self.assertAlmostEqual(E.sun_radius_deg(1.524), 0.175, delta=0.002)
+        ck = MarsClock()
+        cal = E.SunCalendar(ck)
+        d = cal.day(170)
+        self.assertAlmostEqual(d["rise"] + d["set"], 24.0, places=9)           # LTST: öğle 12:00'da simetrik
+        self.assertAlmostEqual(d["noon_alt"], 90.0 - abs(ck.lat - d["dec"]), places=9)
+        ck.at(170, d["rise"])
+        self.assertAlmostEqual(ck.sun(d["rise"])[0], d["h0"], delta=0.01)      # doğuşta yükseklik = −yarıçap
+        self.assertLess(d["civil"][0], d["rise"])
+        kind, sol, t = cal.next_event(170, 12.0)
+        self.assertEqual((kind, sol), ("batış", 170))
+
+
 class CommsTest(unittest.TestCase):
     def test_real_geometry(self):
         import datetime as D
@@ -798,6 +818,10 @@ class SeismicTest(unittest.TestCase):
         t, y = sm.trace(q)
         i_p = int(q.t_p * 10)
         self.assertGreater(np.abs(y[i_p:i_p + 50]).max(), 5 * np.abs(y[:i_p - 5]).max())
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = sm.plot(q, os.path.join(d, "s.png"))
+            self.assertGreater(os.path.getsize(p), 1000)
 
 
 class SaltationTest(unittest.TestCase):
@@ -1176,6 +1200,7 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(self.v.seismo.log and self.v.seismo.log[-1].felt)
         self.assertTrue(c.submit("seismo"))
         self.assertTrue(any("HİSSEDİLDİ" in ln for ln, _k in c.lines[-3:]), c.lines[-4:])
+        self.assertTrue(c.submit("sun"))
         self.assertTrue(c.submit("comms"))
         self.assertTrue(c.submit("sound"))
         self.assertTrue(any("ses hızı" in ln for ln, _k in c.lines[-3:]))
