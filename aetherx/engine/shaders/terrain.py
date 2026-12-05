@@ -44,6 +44,7 @@ FS = r"""
 #include "noise"
 #include "envmap"
 #include "pbr"
+#include "lights"
 #include "shadows"
 #include "atmosphere"
 #include "normals"
@@ -122,6 +123,7 @@ void main() {
     float sh = shadow_factor(v_wpos, N0, v_vdepth, saturate(dot(N0, L)));
     vec3 col = brdf_direct(N, V, L, albedo, rough, 0.0, u_sun_color * sh);
     col += ambient_light(N, V, albedo, rough, 0.0, ao, u_sky_up, u_sky_down);
+    col += local_lights(v_wpos, N, V, albedo, rough, 0.0);
     col = aerial(col, v_wpos, u_cam_pos, L, u_day, u_dust);
     f_color = vec4(col, 1.0);
 }

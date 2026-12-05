@@ -333,5 +333,44 @@ vec3 env_diffuse(vec3 N, vec3 fallback) {
 }
 """
 
-LIBRARY = {"common": COMMON, "frame": FRAME, "noise": NOISE, "pbr": PBR, "shadows": SHADOWS,
+# Yerel ışıklar: en çok 16 nokta ışık (yarıçapla yumuşak biten ters-kare zayıflama) + 4 spot (fener, far).
+# Spot: iç/dış koni kosinüsleri arasında yumuşak geçiş; ışık "çerezi" yerine merkezden kenara hafif halka deseni
+# (gerçek LED fenerlerin yansıtıcı izine benzer). Spotlar gölge düşürmez (gölge atlası yalnız güneş için).
+LIGHTS = r"""
+uniform int u_nlights;
+uniform vec3 u_lpos[16];
+uniform vec3 u_lcol[16];
+uniform float u_lrad[16];
+uniform int u_nspots;
+uniform vec3 u_spos[4];
+uniform vec3 u_sdir[4];
+uniform vec3 u_scol[4];
+uniform vec3 u_scone[4];       // x: iç kosinüs, y: dış kosinüs, z: menzil (m)
+
+vec3 local_lights(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal) {
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+        if (i >= u_nlights) break;
+        vec3 d = u_lpos[i] - P;
+        float dist = length(d);
+        float att = sq(saturate(1.0 - sq(dist / u_lrad[i]))) / (1.0 + dist * dist);
+        if (att > 0.0) col += brdf_direct(N, V, d / dist, albedo, rough, metal, u_lcol[i] * att);
+    }
+    for (int i = 0; i < 4; i++) {
+        if (i >= u_nspots) break;
+        vec3 d = u_spos[i] - P;
+        float dist = length(d);
+        vec3 Ld = d / max(dist, 1e-4);
+        float cd = dot(-Ld, normalize(u_sdir[i]));
+        float cone = smoothstep(u_scone[i].y, u_scone[i].x, cd);
+        if (cone <= 0.0) continue;
+        float ring = 0.85 + 0.15 * sin(acos(clamp(cd, -1.0, 1.0)) * 60.0);
+        float att = sq(saturate(1.0 - sq(dist / u_scone[i].z))) / (1.0 + dist * dist * 0.5);
+        col += brdf_direct(N, V, Ld, albedo, rough, metal, u_scol[i] * att * cone * ring);
+    }
+    return col;
+}
+"""
+
+LIBRARY = {"lights": LIGHTS, "common": COMMON, "frame": FRAME, "noise": NOISE, "pbr": PBR, "shadows": SHADOWS,
            "atmosphere": ATMOSPHERE, "tonemap": TONEMAP, "normals": NORMALS, "envmap": ENVMAP}

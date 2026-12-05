@@ -61,6 +61,7 @@ FS = r"""
 #include "noise"
 #include "envmap"
 #include "pbr"
+#include "lights"
 #include "shadows"
 #include "atmosphere"
 #include "normals"
@@ -88,10 +89,6 @@ uniform float u_alpha;
 uniform float u_textured;
 uniform float u_vcol;          // köşe rengi malzemeye çarpılsın mı
 uniform float u_emit_tex;      // doku rengiyle ışıma (ekranlar); 0 = yok
-uniform int u_nlights;
-uniform vec3 u_lpos[16];
-uniform vec3 u_lcol[16];
-uniform float u_lrad[16];
 
 vec3 sample_tri(sampler2D t, vec3 p, vec3 w) {
     return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
@@ -150,13 +147,7 @@ void main() {
     float sh = shadow_factor(v_wpos, normalize(v_nrm), v_vdepth, saturate(NoL));
     vec3 col = brdf_direct(N, V, L, albedo, rough, metal, u_sun_color * sh);
     col += ambient_light(N, V, albedo, rough, metal, ao, u_sky_up, u_sky_down);
-    for (int i = 0; i < 16; i++) {
-        if (i >= u_nlights) break;
-        vec3 d = u_lpos[i] - v_wpos;
-        float dist = length(d);
-        float att = sq(saturate(1.0 - sq(dist / u_lrad[i]))) / (1.0 + dist * dist);
-        if (att > 0.0) col += brdf_direct(N, V, d / dist, albedo, rough, metal, u_lcol[i] * att);
-    }
+    col += local_lights(v_wpos, N, V, albedo, rough, metal);
     col += (u_emissive + albedo * u_emit_tex) * v_par.a;            // örnek/parça başına ışıma çarpanı (yanıp sönen işaretler)
     col = aerial(col, v_wpos, u_cam_pos, L, u_day, u_dust);
     f_color = vec4(col, u_alpha);

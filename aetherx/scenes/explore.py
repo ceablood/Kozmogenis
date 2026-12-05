@@ -164,6 +164,7 @@ class ExploreScene(Scene):
             ("rocket.launched", events.on("rocket.launched", lambda ev: self.app.audio.speak(
                 tr("Yörüngeye ulaştık. Harika bir uçuştu!")))),
             ("weather.changed", events.on("weather.changed", self._on_weather)),
+            ("sky.bolide", events.on("sky.bolide", self._on_bolide)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -197,6 +198,11 @@ class ExploreScene(Scene):
         if txt:
             self.app.toast(txt, "orange" if ev["state"] in ("regional", "global") else "cyan", "warning")
             self.app.audio.speak(txt)
+
+    def _on_bolide(self, ev):
+        """GPU gökyüzünde parlak bir bolid görüldü (hız: NASA CNEOS kayıtlarından Mars'a çevrilmiş)."""
+        txt = tr("Gökyüzünde parlak bir bolid! Mars'a giriş hızı yaklaşık {0} km/s.").format(i18n.num(ev["speed"], 1))
+        self.app.toast(txt, "gold", "star")
 
     def exit(self):
         if getattr(self, "weather", None) is not None and self.game.s:

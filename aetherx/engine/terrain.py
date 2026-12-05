@@ -214,7 +214,7 @@ class Terrain:
 
     def draw_opaque(self, r):
         p = self.prog
-        r.prepare_program(p, [])
+        r.prepare_program(p, getattr(r, "lights", []))     # yapı lambaları ve fenerler zemini de aydınlatır
         self._bind_common(p)
         self.mask.use(11)
         p.set("u_mask", 11)

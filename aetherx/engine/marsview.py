@@ -15,7 +15,7 @@ import random
 
 import numpy as np
 
-from ..core import log
+from ..core import events, log
 from . import glmath as M
 from . import mesh as MS
 from . import models as MD
@@ -48,7 +48,10 @@ class MarsView:
         self.r = Renderer(ctx, self.res, quality)
         self.terrain = Terrain(ctx, self.res, self.world, quality)
         self.particles = Particles(ctx, self.res, quality, lambda x, z: self.terrain.height(x, z))
-        self.r.extras += [self.terrain, self.particles]
+        from .meteors import Meteors
+        self.meteors = Meteors(ctx, self.res)
+        self.meteors.on_bolide = lambda v: events.emit("sky.bolide", speed=round(v, 1))
+        self.r.extras += [self.terrain, self.particles, self.meteors]
         self.cam = Camera(fov=58.0, near=0.12, far=1500.0)
         self.icam = Camera(fov=70.0, near=0.05, far=60.0)
         from .gfxconfig import GpuGraphics
@@ -292,6 +295,30 @@ class MarsView:
                     self.particles.dust.emit(1, pos, wt.wind_vec() * 0.5, 5.0, 1.5, 6.0, (0.7, 0.48, 0.32, 0.22), 4,
                                              drag=0.8, grav=0.0, spin=0.4, rng=self.particles.rng)
         self.particles.update(dt, self.cam.pos)
+        self.meteors.update(dt, self.r.env)
+        self._update_spots(p, rv)
+
+    # ------------------------------------------------------------ fenerler
+    def _update_spots(self, p, rv):
+        """Gece (ya da yoğun tozda) kask feneri ve rover farları. Kask feneri bakış yönünde 10° aşağı eğik; rover'ın
+        iki farı 1,1 m yükseklikte, 2° aşağı. Renkler sıcak-beyaz LED (≈5000 K)."""
+        env = self.r.env
+        need = env.day < 0.3 or env.dust > 0.55
+        self.r.spots = []
+        if not need:
+            return
+        k = 1.0 - M.smoothstep(0.15, 0.3, env.day) if env.day < 0.3 else 0.6
+        led = np.array((1.0, 0.94, 0.86), F32)
+        if rv is not None and rv.occupied:
+            fw = np.array((math.sin(rv.heading), -0.035, math.cos(rv.heading)), F32)
+            rt = np.array((math.cos(rv.heading), 0.0, -math.sin(rv.heading)), F32)
+            base = np.array((rv.x, self.vehicle.y + 0.55, rv.z), F32) + fw * 2.3
+            for sx in (-0.75, 0.75):
+                self.r.spots.append((base + rt * sx, fw, led * 60.0 * k, 14.0, 30.0, 45.0))
+        elif not p.hidden:
+            fw = np.array((math.sin(p.heading) * math.cos(0.17), -math.sin(0.17), math.cos(p.heading) * math.cos(0.17)), F32)
+            head = np.array((p.x, p.y + 1.72, p.z), F32) + fw * 0.25
+            self.r.spots.append((head, fw, led * 22.0 * k, 12.0, 26.0, 22.0))
 
     # ------------------------------------------------------------ iç mekân
     def show_interior(self, key):
@@ -327,7 +354,10 @@ class MarsView:
             self._int_t += 1.0 / 30.0
             sc.orbit_camera(self.icam, self._int_t)
             self.icam.update(0.0)
-            return self.r.render(sc.scene, self.icam, target_fb, size, indoor=INDOOR_LIGHT[sc.it.kind])
+            spots, self.r.spots = self.r.spots, []
+            st = self.r.render(sc.scene, self.icam, target_fb, size, indoor=INDOOR_LIGHT[sc.it.kind])
+            self.r.spots = spots
+            return st
         st = self.r.render(self.scene, self.cam, target_fb, size)
         # HUD etiketleri için izdüşüm (oyunun yazılım kamerasıyla aynı biçim)
         W, H = size
@@ -378,6 +408,7 @@ class MarsView:
     def release(self):
         try:
             self.particles.release()
+            self.meteors.release()
             self.terrain.release()
             self.r.release()
             self.res.release_all()

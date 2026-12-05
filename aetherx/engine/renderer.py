@@ -12,6 +12,7 @@ Dış çizerler (arazi, parçacık, iz) `draw_opaque(renderer)`, `draw_shadow(re
 `draw_transparent(renderer)` yöntemlerinden istediklerini sağlar.
 İstatistik: çizim çağrısı, üçgen, ayıklanan nesne, geçiş süreleri (profiler.py ile).
 """
+import math
 import time
 
 import numpy as np
@@ -66,6 +67,8 @@ class Renderer:
         self.view_dist = VIEW_DIST.get(quality, 300.0)
         self.render_scale = RENDER_SCALE.get(quality, 1.0)
         self.extras = []                     # arazi, parçacıklar…
+        self.spots = []                      # spot ışıklar (her kare MarsView doldurur)
+        self.lights = []
         self.stats = {}
         self._frame = {}
         self.cam = None
@@ -118,6 +121,21 @@ class Renderer:
             prog.set("u_lcol", col)
             if prog.has("u_lrad"):
                 prog.prog["u_lrad"].write(rad.tobytes())
+        # spot ışıklar (kask feneri, rover farları): renderer.spots = [(konum, yön, renk, iç°, dış°, menzil)]
+        if prog.has("u_nspots"):
+            sp = self.spots[:4]
+            prog.set("u_nspots", len(sp))
+            if sp:
+                P = np.zeros((4, 3), F32)
+                D = np.zeros((4, 3), F32)
+                Cc = np.zeros((4, 3), F32)
+                K = np.zeros((4, 3), F32)
+                for i, (pos, d, c, inner, outer, rng) in enumerate(sp):
+                    P[i], D[i], Cc[i] = pos, d, c
+                    K[i] = (math.cos(math.radians(inner)), math.cos(math.radians(outer)), rng)
+                for name, arr in (("u_spos", P), ("u_sdir", D), ("u_scol", Cc), ("u_scone", K)):
+                    if prog.has(name):
+                        prog.prog[name].write(arr.tobytes())
 
     def prepare_program(self, prog, lights=()):
         self.set_frame(prog)
