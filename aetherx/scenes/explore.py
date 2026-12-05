@@ -175,6 +175,7 @@ class ExploreScene(Scene):
             ("weather.changed", events.on("weather.changed", self._on_weather)),
             ("sky.bolide", events.on("sky.bolide", self._on_bolide)),
             ("sky.transit", events.on("sky.transit", self._on_transit)),
+            ("sky.devil", events.on("sky.devil", self._on_devil)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -213,6 +214,11 @@ class ExploreScene(Scene):
         """GPU gökyüzünde parlak bir bolid görüldü (hız: NASA CNEOS kayıtlarından Mars'a çevrilmiş)."""
         txt = tr("Gökyüzünde parlak bir bolid! Mars'a giriş hızı yaklaşık {0} km/s.").format(i18n.num(ev["speed"], 1))
         self.app.toast(txt, "gold", "star")
+
+    def _on_devil(self, ev):
+        """Koloniye yakın geçen toz şeytanı (devils.py; Perseverance Jezero'da öğle saatlerinde sık gözledi)."""
+        txt = tr("Toz şeytanı yaklaşık {0} m ötede geçiyor (yükseklik ~{1} m).").format(ev["dist"], ev["height"])
+        self.app.toast(txt, "orange", "warning")
 
     def _on_transit(self, ev):
         """Phobos ya da Deimos Güneş'in önünden geçiyor (moons.py, gerçek yörünge geometrisi)."""

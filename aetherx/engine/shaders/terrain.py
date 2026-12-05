@@ -60,6 +60,8 @@ uniform sampler2D u_a0; uniform sampler2D u_n0; uniform sampler2D u_o0;   // reg
 uniform sampler2D u_a1; uniform sampler2D u_n1; uniform sampler2D u_o1;   // bazalt kaya
 uniform float u_detail;
 uniform float u_frost;         // sabah kırağısı (Viking 2 gözlemi): düz ve gölgeli yüzeylerde ince, lekeli beyazlık
+uniform sampler2D u_tracks;     // ayrıntılı iz penceresi (tracks.py): r çöküntü (0,5 = düz), g bozulma
+uniform vec4 u_tr;              // x0, z0, 1/genişlik, açık
 
 vec3 hnormal(vec2 uv) {
     float t = u_hm.w * u_hm.z / textureSize(u_height, 0).x;   // 1 metin hücresi (uv)
@@ -102,6 +104,25 @@ void main() {
     albedo *= 0.85 + 0.3 * macro;                                               // geniş renk lekeleri
     albedo = mix(albedo, albedo * vec3(0.78, 0.74, 0.72), mask.r * 0.85);        // yol
     albedo = mix(albedo, albedo * 0.72, mask.b);                                // lastik izi
+    albedo = mix(albedo, albedo * vec3(0.7, 0.68, 0.7), mask.a * (1.0 - rock));  // toz şeytanı izi: parlak toz kalkmış
+    // ayrıntılı izler (yalnız yakın pencere): çöküntü eğiminden normal, bozulmadan koyulaşma
+    vec3 trackN = vec3(0.0);
+    float tdirt = 0.0;
+    if (u_tr.w > 0.5) {
+        vec2 tuv = (v_wpos.xz - u_tr.xy) * u_tr.z;
+        if (tuv.x > 0.0 && tuv.y > 0.0 && tuv.x < 1.0 && tuv.y < 1.0) {
+            float tex = 1.0 / float(textureSize(u_tracks, 0).x);
+            vec2 c = texture(u_tracks, tuv).rg;
+            float dl = texture(u_tracks, tuv - vec2(tex, 0.0)).r, dr = texture(u_tracks, tuv + vec2(tex, 0.0)).r;
+            float dd = texture(u_tracks, tuv - vec2(0.0, tex)).r, du = texture(u_tracks, tuv + vec2(0.0, tex)).r;
+            vec2 edge = min(tuv, 1.0 - tuv);
+            float wfade = smoothstep(0.0, 0.08, min(edge.x, edge.y)) * saturate(1.0 - dist / 25.0);
+            // çöküntü derinliği ~2,5 cm; hücre 3 cm → eğim = Δd·0,025 / (2·0,03)
+            trackN = vec3(dr - dl, 0.0, du - dd) * 2.0 * 0.025 / 0.06 * 4.0 * wfade;
+            tdirt = c.g * wfade;
+            albedo *= 1.0 - 0.16 * tdirt;
+        }
+    }
     if (u_frost > 0.01) {
         float fr = u_frost * saturate(N0.y * 3.0 - 2.0) * smoothstep(0.45, 0.75, fbm(v_wpos.xz * 0.35 + 9.0, 4));
         albedo = mix(albedo, vec3(0.80, 0.80, 0.84), fr * 0.55);
@@ -113,10 +134,15 @@ void main() {
     if (fade > 0.0) {
         mat3 T = cotangent_frame(N0, v_wpos, uv0);
         vec3 nd = normalize(T * n0);
-        N = normalize(mix(N0, nd, fade * (1.0 - rock) * 0.9));
+        N = normalize(mix(N0, nd, fade * (1.0 - rock) * 0.9 * (1.0 - 0.85 * tdirt)));   // basılan toz düzleşir
         vec3 nr = unpack_normal(texture(u_n1, p1.xz).rgb);
         N = normalize(mix(N, normalize(cotangent_frame(N0, v_wpos, p1.xz) * nr), fade * rock * 0.8));
         ao = mix(1.0, ao, fade);
+    }
+    if (tdirt > 0.0 || dot(trackN, trackN) > 0.0) {
+        N = normalize(N + trackN);                     // çöküntü: yüksekten alçağa eğim → normal sapar
+        rough = mix(rough, 0.78, tdirt * 0.6);         // sıkışmış toz biraz daha düzgün yansıtır
+        ao *= 1.0 - 0.25 * tdirt;
     }
     vec3 L = normalize(u_sun_dir);
     float NoL = dot(N, L);

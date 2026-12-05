@@ -8,7 +8,7 @@ Yükseklik haritası: 1024 m × 1024 m, 1 m çözünürlük (1024² R32F doku).
 Geometri: tek bir 32×32 kareli parça (patch) + eteği; her LOD için ayrı indis seti. Parçalar 32 m'lik ızgarada,
 kameraya uzaklığa göre LOD 0..3 (1 m, 2 m, 4 m, 8 m köşe aralığı) seçilir; uzak bölgede 128 m'lik parçalar.
 Bütün parçalar tek örnekli çizim çağrısıyla çizilir (LOD başına bir çağrı).
-Maske dokusu (r yol, g krater tabanı, b lastik izi) oyun sırasında güncellenebilir (rover izleri: paint_track).
+Maske dokusu (r yol, g krater tabanı, b lastik izi, a toz şeytanı izi) oyun sırasında güncellenebilir (rover izleri: paint_track).
 """
 import math
 
@@ -154,6 +154,8 @@ class Terrain:
         self.detail = 0.0 if quality == "low" else 1.0
         self.frost = 0.0
         self.track_dirty = False
+        from .tracks import TrackDetail
+        self.tracks = TrackDetail(ctx) if quality != "low" else None    # oyuncu çevresinde 3 cm ayrıntılı izler
         self.stats = {}
 
     def height(self, x, z):
@@ -226,6 +228,12 @@ class Terrain:
             p.set(name, 12 + k)
         p.set("u_detail", self.detail)
         p.set("u_frost", float(self.frost))
+        if self.tracks is not None and self.tracks.tex is not None:
+            self.tracks.tex.use(8)                       # 16 birimli GPU sınırı içinde (7 gölge, 9 ortam)
+            p.set("u_tracks", 8)
+            p.set("u_tr", self.tracks.uniform())
+        else:
+            p.set("u_tr", (0.0, 0.0, 1.0, 0.0))
         vp = r._frame["u_view_proj"]
         sets = self.patches(r.cam.pos, M.Frustum(vp), r.view_dist + 300)
         tot = 0
@@ -257,7 +265,25 @@ class Terrain:
             np.maximum(sl, int(255 * k), out=sl)
             self.track_dirty = True
 
+    def paint_devil(self, x, z, radius=4.0, k=0.3):
+        """Toz şeytanı izi (HiRISE'ın gördüğü koyu şeritler): maskenin alfa kanalı, yumuşak disk."""
+        u = (x + EXTENT / 2) / EXTENT * RES
+        v = (z + EXTENT / 2) / EXTENT * RES
+        rc = max(1.0, radius * RES / EXTENT)
+        i0, i1 = int(max(0, u - rc - 1)), int(min(RES, u + rc + 2))
+        j0, j1 = int(max(0, v - rc - 1)), int(min(RES, v + rc + 2))
+        if i0 >= i1 or j0 >= j1:
+            return
+        jj, ii = np.mgrid[j0:j1, i0:i1]
+        d = np.sqrt((ii + 0.5 - u) ** 2 + (jj + 0.5 - v) ** 2) / rc
+        add = (np.clip(1.0 - d, 0.0, 1.0) ** 0.7 * 255 * k * 0.1).astype(np.int16)
+        sl = self.mask_np[j0:j1, i0:i1, 3]
+        sl[:] = np.minimum(255, sl.astype(np.int16) + add).astype(np.uint8)
+        self.track_dirty = True
+
     def flush(self):
+        if self.tracks is not None:
+            self.tracks.flush()
         if self.track_dirty:
             self.mask.write(self.mask_np.tobytes())
             self.mask.build_mipmaps()
@@ -268,3 +294,5 @@ class Terrain:
             v.release()
         for b in [self.vbo, self.inst, *self.ibos.values(), self.hm_tex, self.mask]:
             b.release()
+        if self.tracks is not None:
+            self.tracks.release()

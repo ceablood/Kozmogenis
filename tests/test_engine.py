@@ -346,6 +346,66 @@ class CloudsTest(unittest.TestCase):
         self.assertEqual(twilight_light(-12.0, 28.0)[0], 0.0)
 
 
+class TracksDevilsTest(unittest.TestCase):
+    def test_boot_and_wheel(self):
+        from aetherx.engine.tracks import TrackDetail
+        tr = TrackDetail(None)
+        tr.boot(1.0, 2.0, 0.0, True)
+        d, g = tr.sample(1.0, 2.05)                          # burun bölgesi
+        self.assertGreater(d, 0.4)
+        self.assertGreater(g, 0.3)
+        self.assertEqual(tr.sample(1.5, 2.0), (0.0, 0.0))    # 50 cm yanı boş
+        tr.wheel(-3.0, -3.0, -3.0, 0.0, 0.4, 0.8)
+        self.assertGreater(tr.sample(-3.0, -1.5)[0], 0.5)
+        self.assertEqual(tr.sample(-2.5, -1.5), (0.0, 0.0))   # şerit genişliği dışında
+
+    def test_recenter_keeps_prints(self):
+        from aetherx.engine.tracks import TrackDetail
+        tr = TrackDetail(None)
+        tr.boot(2.0, 2.0, 0.0, False)
+        before = tr.sample(2.0, 2.05)[0]
+        self.assertTrue(tr.recenter(9.0, 0.0))
+        self.assertAlmostEqual(tr.sample(2.0, 2.05)[0], before, places=4)   # dünya konumunda aynı iz
+        tr.recenter(200.0, 0.0)                               # pencere tamamen kaydı: eski iz yok
+        self.assertEqual(tr.sample(2.0, 2.05), (0.0, 0.0))
+
+    def test_storm_fills_tracks(self):
+        from aetherx.engine.tracks import TrackDetail
+        tr = TrackDetail(None)
+        tr.boot(0.0, 0.0, 0.0, True)
+        d0 = tr.sample(0.0, 0.05)[0]
+        tr.weather(1.0, 0.1)
+        self.assertEqual(tr.sample(0.0, 0.05)[0], d0)        # açık havada kalır
+        for _ in range(200):
+            tr.weather(1.0, 0.92)
+        self.assertLess(tr.sample(0.0, 0.05)[0], d0 * 0.2)
+
+    def test_devil_rate_and_life(self):
+        from aetherx.engine.devils import DustDevilField, noon_curve
+        self.assertGreater(noon_curve(12.5), 0.99)
+        self.assertLess(noon_curve(7.0), 0.01)
+
+        class FakeRes:
+            def program(self, *a, **k):
+                return None
+
+            def mesh(self, *a, **k):
+                return None
+        f = DustDevilField(None, FakeRes(), np.random.default_rng(1))
+        self.assertGreater(f.rate(12.5, 90, 0.1), f.rate(8.0, 90, 0.1) * 10)
+        self.assertLess(f.rate(12.5, 90, 0.95), f.rate(12.5, 90, 0.1) * 0.2)   # küresel fırtınada az
+        passes = []
+        f.on_pass = lambda d, dist: passes.append(dist)
+        dv = f.spawn((0.0, 0.0), (0.0, 0.0, 0.0))
+        dv.x, dv.z, dv.vx, dv.vz = 30.0, 0.0, 0.0, 0.0
+        for _ in range(30):
+            f.update(0.5, 0.0, 12.0, 90, 0.1, (0.0, 0.0, 0.0), (0.0, 0.0))
+        self.assertEqual(len(passes), 1)                      # yakın geçiş bir kez bildirilir
+        for _ in range(400):
+            f.update(0.5, 0.0, 3.0, 90, 0.1, (0.0, 0.0, 0.0), (0.0, 0.0))
+        self.assertEqual(f.devils, [])                        # ömrü dolar; gece yenisi doğmaz
+
+
 class MarsViewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -447,6 +507,21 @@ class MarsViewTest(unittest.TestCase):
         post.mblur.note_camera(v.cam.pos + 50.0)             # ışınlanma: bulanıklık bir kare atlanır
         v.render(self.fb, (320, 180))
         self.assertFalse(post.mblur.last_active)
+
+    def test_devil_draws(self):
+        v = self.v
+        v.devils.enabled = True
+        try:
+            dv = v.devils.spawn((v.cam.pos[0], v.cam.pos[2]), (1.0, 0.0, 0.0), 1.0)
+            dv.age = dv.life * 0.5
+            v.sync(1 / 30)
+            v.render(self.fb, (320, 180))
+            self.assertIn(dv, v.devils.devils)
+            ys = [float(v.terrain.height(dv.x, dv.z))]
+            self.assertTrue(np.isfinite(ys[0]))
+        finally:
+            v.devils.devils.clear()
+            v.devils.enabled = False
 
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu

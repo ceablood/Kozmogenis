@@ -52,7 +52,11 @@ class MarsView:
         self.meteors = Meteors(ctx, self.res)
         self.meteors.on_bolide = lambda v: events.emit("sky.bolide", speed=round(v, 1))
         self._transit_prev = 0.0
-        self.r.extras += [self.terrain, self.particles, self.meteors]
+        from .devils import DustDevilField
+        self.devils = DustDevilField(ctx, self.res, ground=lambda x, z: float(self.terrain.height(x, z)))
+        self.devils.enabled = quality != "low"
+        self.devils.on_pass = lambda d, dist: events.emit("sky.devil", dist=round(dist), height=round(d.height))
+        self.r.extras += [self.terrain, self.particles, self.meteors, self.devils]
         self.cam = Camera(fov=58.0, near=0.12, far=1500.0)
         self.icam = Camera(fov=70.0, near=0.05, far=60.0)
         from .gfxconfig import GpuGraphics
@@ -77,6 +81,9 @@ class MarsView:
         self._foot_phase = 0.0
         self._devil_t = 30.0
         self._track_t = 0.0
+        self._prev_hour = None
+        self._left_foot = False
+        self._wheel_prev = None
         from .props import Props
         self.props = Props(self)
         from .cinematic import PhotoMode, colony_flyover
@@ -232,6 +239,12 @@ class MarsView:
             if self._foot_phase > 1.0:
                 self._foot_phase = 0.0
                 self.particles.footstep(np.array((p.x, p.y + 0.05, p.z), F32))
+                tr = self.terrain.tracks
+                if tr is not None:                          # sol/sağ bot izi, yürüme çizgisinin 11 cm yanında
+                    self._left_foot = not self._left_foot
+                    side = -0.11 if self._left_foot else 0.11
+                    rx, rz = math.cos(p.heading), -math.sin(p.heading)
+                    tr.boot(p.x + rx * side, p.z + rz * side, p.heading, self._left_foot, 1.0 if not run else 0.8)
         # kolonistler
         col = ex.modules.get("npcs")
         if col is not None:
@@ -273,6 +286,13 @@ class MarsView:
                 back = np.array((rv.x - math.sin(rv.heading) * 2.0, w.h(rv.x, rv.z) + 0.3, rv.z - math.cos(rv.heading) * 2.0), F32)
                 vel = np.array((math.sin(rv.heading), 0, math.cos(rv.heading)), F32) * rv.v
                 self.particles.dust_trail(back, vel, min(1.6, abs(rv.v) / 4))
+                tr = self.terrain.tracks
+                wheels = [(rv.x + math.cos(rv.heading) * sx, rv.z - math.sin(rv.heading) * sx) for sx in (-1.25, 1.25)]
+                if tr is not None and self._wheel_prev is not None:
+                    for (ax, az), (bx, bz) in zip(self._wheel_prev, wheels):
+                        if math.hypot(bx - ax, bz - az) < 1.5:      # ışınlanmada çizgi çekme
+                            tr.wheel(ax, az, bx, bz, 0.42, 0.8)
+                self._wheel_prev = wheels
                 self._track_t += dt
                 if self._track_t > 0.05:
                     self._track_t = 0.0
@@ -280,6 +300,12 @@ class MarsView:
                         tx = rv.x + math.cos(rv.heading) * sx
                         tz = rv.z - math.sin(rv.heading) * sx
                         self.terrain.paint_track(tx, tz, 0.5, 0.55)
+            else:
+                self._wheel_prev = None
+        if self.terrain.tracks is not None:
+            self.terrain.tracks.recenter(p.x, p.z)
+            wt0 = getattr(ex, "weather", None)
+            self.terrain.tracks.weather(dt, wt0.dust if wt0 is not None else 0.0)
         self.terrain.flush()
         focus = [(p.x, p.y, p.z)] + ([(rv.x, rv.y, rv.z)] if rv is not None else [])
         self.props.update(dt, self.r.env, focus)
@@ -296,14 +322,17 @@ class MarsView:
                 self.cam.add_shake(min(0.6, 30.0 / max(30.0, alt)) * dt * 6) if alt < 400 else None
                 nozzle = np.array((self.pad_xyz[0], self.pad_xyz[1] + alt + 0.2, self.pad_xyz[2]), F32)
                 self.particles.exhaust(nozzle, a.vh, a.throttle, self.pad_xyz[1] if alt < 40 else None)
-        # toz şeytanları: ara sıra, gündüz, uzakta
-        self._devil_t -= dt
-        if self._devil_t <= 0 and self.r.env.day > 0.5:
-            self._devil_t = self.rng.uniform(40, 120)
-            ang = self.rng.uniform(0, math.tau)
-            self.particles.spawn_devil(p.x + math.cos(ang) * 70, p.z + math.sin(ang) * 70, self.rng.uniform(35, 70),
-                                       self.rng.uniform(0.8, 1.4))
+        # toz şeytanları (devils.py): öğle saatlerinde, mevsime ve fırtınaya bağlı olasılıkla
+        hour_now = self.r.env.hour
+        gh = 0.0 if self._prev_hour is None else (hour_now - self._prev_hour) % 24.0
+        if gh > 6.0:                                      # saat geri alındı ya da büyük sıçrama: doğum sayma
+            gh = 0.0
+        self._prev_hour = hour_now
         wt = getattr(ex, "weather", None)
+        wind = wt.wind_vec() if wt is not None else np.array((2.0, 0.0, 1.0), F32)
+        ls = self.r.env.clock.ls if self.r.env.sol is not None else 60.0
+        self.devils.update(dt, gh, hour_now, ls, wt.dust if wt is not None else 0.1, wind, (p.x, p.z),
+                           self.particles, self.terrain)
         if wt is not None:
             self.particles.wind = wt.wind_vec() * 0.35          # ince atmosfer: parçacığa etkisi düşük
             self.terrain.frost = wt.frost
