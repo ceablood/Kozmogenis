@@ -431,6 +431,96 @@ class ThermalTest(unittest.TestCase):
         self.assertEqual(heat_for("bilinmeyen"), (0.3, 0.0))
 
 
+class AstroTest(unittest.TestCase):
+    def test_sun_matches_mars24(self):
+        from aetherx.engine.astro import MarsSky, ecl_to_eq, helio_ecliptic, mars_frame
+        from aetherx.engine.mars24 import MarsClock
+        c = MarsClock()
+        for sol, lt in ((0, 9.0), (170, 15.5), (400, 7.2), (600, 12.0)):
+            c.at(sol, lt)
+            s = MarsSky(c.lat).update(c, lt)
+            self.assertAlmostEqual(s.sun_dec, c.dec, delta=0.4)          # iki bağımsız yöntem: Standish + IAU kutbu vs Mars24
+            sv = s.sky_rot @ (mars_frame(s.T) @ (ecl_to_eq() @ -helio_ecliptic("mars", s.T)))
+            sv = sv / np.linalg.norm(sv)
+            np.testing.assert_allclose(sv, c.sun_vector(lt), atol=0.012)
+
+    def test_earth_from_mars(self):
+        from aetherx.engine.astro import MarsSky
+        from aetherx.engine.mars24 import MarsClock
+        c = MarsClock()
+        el, mags, seps = [], [], []
+        for sol in range(0, 687, 15):                             # bir Mars yılı
+            c.at(sol, 20.0)
+            s = MarsSky(c.lat).update(c, 20.0)
+            e = s.bodies["earth"]
+            el.append(e.elong)
+            mags.append(e.mag)
+            seps.append(s.earth_moon_sep)
+            self.assertTrue(0.37 < e.dist_au < 2.68)                  # Dünya–Mars uzaklık aralığı
+        self.assertLess(max(el), 48.5)                            # en büyük uzanım ~47° (iç gezegen)
+        self.assertGreater(max(el), 35.0)                         # asin(1/r_Mars): 37°–46° arası
+        self.assertTrue(-3.0 < min(mags) < -2.0)                  # en parlak ~ −2,5 kadir
+        self.assertLess(max(seps), 0.45)                          # Dünya–Ay ayrımı en çok ~0,4°
+
+    def test_sky_rotation_matches_local(self):
+        from aetherx.engine.astro import MarsSky, local_dir, mars_frame, radec_vec, vec_radec
+        from aetherx.engine.mars24 import MarsClock
+        c = MarsClock().at(50, 2.0)
+        s = MarsSky(c.lat).update(c, 2.0)
+        R = mars_frame(s.T)
+        for ra, de in ((10.0, 20.0), (200.0, -40.0), (317.0, 60.0)):
+            v = R @ radec_vec(ra, de)
+            mra, mde = vec_radec(v)
+            _alt, _az, d = local_dir(c.lat, mde, (2.0 - 12.0) * 15.0 + s.sun_ra - mra)
+            np.testing.assert_allclose(s.sky_rot @ v, d, atol=1e-4)
+        P, C = s.points(night=1.0, dust=0.1)
+        self.assertGreater(len(P), 10)
+        self.assertTrue(np.all(P[:, 1] > -0.02))
+        self.assertTrue(np.all(P[:, 3] <= 2.0 + 1e-6))            # parlama eşiğinin altında
+
+
+class IKTest(unittest.TestCase):
+    def test_two_bone_roundtrip(self):
+        from aetherx.engine.ik import fk_ankle, two_bone
+        for dy, dz in ((-0.86, 0.0), (-0.7, 0.1), (-0.6, -0.2), (-0.5, 0.3)):
+            h, k = two_bone(0.42, 0.44, dy, dz)
+            y, z = fk_ankle((0.0, 0.0), 0.42, 0.44, h, k)
+            self.assertAlmostEqual(y, dy, delta=1e-3)
+            self.assertAlmostEqual(z, dz, delta=1e-3)
+            self.assertLessEqual(k, 0.0)                         # diz animasyondaki yöne bükülür
+        h, k = two_bone(0.42, 0.44, -2.0, 0.0)                   # erişilemez hedef: bacak düz uzanır
+        self.assertAlmostEqual(k, 0.0, 1)
+
+    def test_foot_ik_on_slope(self):
+        from aetherx.engine.animation import PIVOT
+        from aetherx.engine.ik import FootIK, ankle_world
+        from aetherx.engine.scene import Node
+        ground = lambda x, z: 0.25 * float(x)                    # 14° yan eğim (sol ayak alçakta)
+        ik = FootIK(PIVOT, ground)
+        for _ in range(120):
+            root = Node("a", pos=(0.0, ground(0, 0), 0.0))
+            ang, pel = ik.solve(root, {}, 1 / 60)
+        self.assertLess(pel, -0.02)                              # leğen alçaldı
+        root = Node("a", pos=(0.0, ground(0, 0) + pel, 0.0))
+        for side, (ul, ll, _b) in zip("lr", FootIK.LEGS):
+            p = ankle_world(root, PIVOT, ik.l1, ik.l2, ang[ul], ang[ll], side)
+            self.assertAlmostEqual(float(p[1]) - ik.SOLE, ground(p[0], p[2]), delta=0.02)
+        flat = FootIK(PIVOT, lambda x, z: 0.0)
+        a2, p2 = flat.solve(Node("b"), {}, 1 / 60)
+        self.assertAlmostEqual(p2, 0.0, 5)                       # düz zeminde poz değişmez
+        self.assertAlmostEqual(a2["lleg_l"], 0.0, 1)
+
+    def test_head_look_limits(self):
+        from aetherx.engine.ik import HeadLook
+        from aetherx.engine.scene import Node
+        h = HeadLook()
+        h.target = (5.0, 1.62, 0.0)                              # tam sağda
+        for _ in range(200):
+            yaw, pitch = h.update(Node("n"), 1 / 60)
+        self.assertAlmostEqual(yaw, 1.22, 2)                     # ±70° sınırında durur
+        self.assertAlmostEqual(pitch, 0.0, 2)
+
+
 class MarsViewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -665,6 +755,15 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(c.submit("mars"))
         self.assertTrue(c.submit("moons"))
         self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
+        self.ex.sol = lambda: 0
+        try:
+            self.v.sync(1 / 30)
+            self.assertTrue(c.submit("sky dünya"))
+            self.assertTrue(any("ışık gecikmesi" in ln for ln, _k in c.lines[-3:]))
+            self.assertTrue(c.submit("sky"))
+        finally:
+            del self.ex.sol
+            self.v.r.env.sol = None
         self.assertTrue(c.submit("view thermal"))
         self.v.sync(1 / 30)
         self.v.render(self.fb, (320, 180))

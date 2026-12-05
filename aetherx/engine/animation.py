@@ -14,6 +14,8 @@ Döngüler:
   scan   — tablet/tarayıcı: bir kol önde sabit, baş hafif eğik
   talk   — konuşma: el hareketleri, baş başını sallama
 Geçişler ağırlıklı karışımla (0,25 sn) yumuşatılır.
+Ayak IK'sı (ik.FootIK) ve baş yönelimi (ik.HeadLook) isteğe bağlıdır: animator.ik / animator.look atanırsa
+poz uygulanmadan önce bacak açıları zemine göre düzeltilir, kask/vizör hedefe döner.
 Rover: tekerlek dönüşü (hız / yarıçap), süspansiyon yüksekliği tekerlek başına (physics.py'den), gövde eğimi.
 """
 import math
@@ -35,6 +37,7 @@ PIVOT = {
 }
 UPPER = {"larm_l": "uarm_l", "larm_r": "uarm_r", "glove_l": "larm_l", "glove_r": "larm_r",
          "lleg_l": "uleg_l", "lleg_r": "uleg_r", "boot_l": "lleg_l", "boot_r": "lleg_r"}
+HEAD = ("helmet", "visor")
 BODY = ("torso", "pack", "pack_light", "head_ring", "helmet", "visor", "stripe")
 
 
@@ -95,6 +98,9 @@ class AstronautAnimator:
         self.phase = 0.0
         self.t = 0.0
         self._last = None
+        self.ik = None            # ik.FootIK (eğimli zemin için ayak yerleştirme)
+        self.look = None          # ik.HeadLook (konuşurken hedefe bakma)
+        self._head = (0.0, 0.0)
 
     def set_state(self, s):
         if s != self.state:
@@ -124,6 +130,14 @@ class AstronautAnimator:
             bob = pb * (1 - k) + bob * k
             lean = pl * (1 - k) + lean * k
         self._last = (a, bob, lean)
+        if self.ik is not None:
+            self.ik.weight = 0.35 if self.state == "run" else 1.0     # koşuda (sekme) ayaklar çoğunlukla havada
+            a, pel = self.ik.solve(self.root, a, dt)
+            if pel:
+                self.root.pos[1] += pel
+                self.root.mark()
+        if self.look is not None:
+            self._head = self.look.update(self.root, dt)
         self.apply(a, bob, lean)
 
     def apply(self, angles, bob, lean):
@@ -146,14 +160,19 @@ class AstronautAnimator:
             node.rot[:] = M.mat_to_quat(m[:3, :3])
             node.mark()
         body = M.translate(0, bob, 0) @ M.translate(0, 0.9, 0) @ M.rotate_x(lean) @ M.translate(0, -0.9, 0)
+        hy, hp = self._head
+        head = None
+        if abs(hy) > 1e-4 or abs(hp) > 1e-4:          # boyun pivotu (kask halkası hizası) etrafında yaw + pitch
+            head = M.translate(0, 1.55, 0) @ M.rotate_y(hy) @ M.rotate_x(-hp) @ M.translate(0, -1.55, 0)
         for name in BODY:
             node = self.parts.get(name)
             if node is None:
                 continue
             p0, q0 = self.base[name]
-            local = body @ M.translate(*p0)
+            m = body if head is None or name not in HEAD else body @ head
+            local = m @ M.translate(*p0)
             node.pos[:] = local[:3, 3]
-            node.rot[:] = M.mat_to_quat(body[:3, :3])
+            node.rot[:] = M.mat_to_quat(m[:3, :3])
             node.mark()
 
 

@@ -28,6 +28,7 @@ Komutlar:
   bench [kare] [senaryo] kıyaslama: sabit kamera yolu; FPS, %1 düşük, p95 (gunduz/gun_batimi/gece/firtina)
   clouds [0..1|auto]    su buzu bulutları: örtme, mevsim (günöte kuşağı), alacakaranlık ışığı
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
+  sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
   clear                 konsolu temizle
 """
 import math
@@ -69,7 +70,8 @@ class Console:
         self.scroll = 0
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
-                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "clear"):
+                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
+                     "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -272,6 +274,34 @@ class Console:
                     s, lt, dur, fr = r
                     self.out(f"{name.capitalize()}: sol {s}, yerel saat {int(lt):02d}:{int(lt % 1 * 60):02d} · "
                              f"~{dur:.0f} sn · en çok %{fr * 100:.0f} örtme")
+
+    def c_sky(self, name=None):
+        from .astro import compass
+        v = self._need_view()
+        env = v.r.env
+        a = env.astro
+        if not env.astro_on:
+            return self.err("gökyüzü hesabı oyun solu gerektirir (Mars24)")
+        if name:
+            key = name.lower()
+            cand = [b for b in list(a.bodies.values()) + a.stars if key in (b.name.lower(), b.label.lower())]
+            if not cand:
+                return self.err("bilinmeyen cisim (örnek: dünya, jüpiter, sirius)")
+            b = cand[0]
+            self.out(f"{b.label}: yükseklik {b.alt:+.1f}° · azimut {b.az:.1f}° ({compass(b.az)}) · kadir {b.mag:+.2f}"
+                     + (f" · uzaklık {b.dist_au:.2f} AB · Güneş'ten {b.elong:.1f}° · aydınlık %{b.phase * 100:.0f}"
+                        if b in a.bodies.values() else ""))
+            if b.name == "earth":
+                self.out(f"ışık gecikmesi {b.dist_au * 499.005 / 60:.1f} dk · Ay ile açısal ayrım "
+                         f"{a.earth_moon_sep * 60:.1f}′", "info")
+            return
+        vis = a.visible(min_alt=3.0)
+        if not vis:
+            return self.out("ufuk üstünde parlak cisim yok")
+        day = env.day > 0.3
+        for b in vis[:12]:
+            tag = " (gündüz görünmez)" if day and b.mag > -3.5 else ""
+            self.out(f"{b.label:16s} {b.alt:+5.1f}° {compass(b.az):>3s} · kadir {b.mag:+.1f}{tag}")
 
     def c_bench(self, frames="90", scenario="gunduz"):
         from .benchmark import SCENARIOS, Benchmark, format_report, system_info

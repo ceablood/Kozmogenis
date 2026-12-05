@@ -19,7 +19,8 @@ from ..core import events, log
 from . import glmath as M
 from . import mesh as MS
 from . import models as MD
-from .animation import AstronautAnimator, RoverAnimator
+from .animation import PIVOT, AstronautAnimator, RoverAnimator
+from .ik import FootIK, HeadLook
 from .camera import Camera
 from .materials import mars_library
 from .particles import Particles
@@ -165,12 +166,18 @@ class MarsView:
         # oyuncu ve kolonistler
         self.player = MD.instantiate(MD.astronaut("suit_orange"), res, L, root)
         self.player_anim = AstronautAnimator(self.player)
+        if self.quality != "low":                            # eğimde ayak yerleştirme (ik.py)
+            self.player_anim.ik = FootIK(PIVOT, self.terrain.height)
         self.npcs = {}
         col = self.ex.modules.get("npcs")
         if col is not None:
             for a in col.npcs:
                 node = MD.instantiate(MD.astronaut(ROLE_ACCENT.get(a.role, "suit_orange")), res, L, root)
-                self.npcs[a.id] = (node, AstronautAnimator(node))
+                an = AstronautAnimator(node)
+                if self.quality != "low":
+                    an.ik = FootIK(PIVOT, self.terrain.height)
+                    an.look = HeadLook()
+                self.npcs[a.id] = (node, an)
         # durağan yapı parçalarını malzeme+bölgeye göre birleştir (çizim çağrısı azalır); pencereler (gece değişir),
         # saydamlar ve hareketli modeller hariç
         from .batching import batch
@@ -266,6 +273,8 @@ class MarsView:
                     anim.set_state(JOB_ANIM.get(a.task[2], "work"))
                 elif st == "talk":
                     anim.set_state("talk")
+                if anim.look is not None:                    # konuşan/yakındaki kolonist oyuncunun kaskına bakar
+                    anim.look.target = (p.x, p.y + 1.7, p.z) if (st == "talk" or d < 4.0) else None
                 else:
                     anim.set_state("idle")
                 if d < 60:                                   # uzaktakilerin iskeleti güncellenmez (performans)

@@ -128,6 +128,8 @@ class MarsClock:
         self.dec = 0.0
         self.r_au = 1.52
         self.eot = 0.0
+        self.msd = self.msd0
+        self.dtj = None
 
     def at(self, sol, ltst):
         """Oyun solunun LTST saatindeki yörünge durumu. Ls bir sol içinde ~0,5° değişir; LTST'ye göre ayarlanır."""
@@ -137,7 +139,9 @@ class MarsClock:
             M, _a, eoc, ls = orbit(dtj_from_msd(msd))
             eot = eot_deg(ls, eoc)
             msd = self.msd0 + sol + (ltst - self.lon_e / 15.0 - eot / 15.0) / 24.0
-        M, _a, eoc, ls = orbit(dtj_from_msd(msd))
+        self.msd = msd
+        self.dtj = dtj_from_msd(msd)                     # J2000'den gün (TT) — astro.py gezegen konumları için
+        M, _a, eoc, ls = orbit(self.dtj)
         self.ls, self.eot = ls, eot_deg(ls, eoc)
         self.dec = declination(ls)
         self.r_au = helio_distance(M)

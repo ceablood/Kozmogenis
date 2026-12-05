@@ -41,6 +41,9 @@ class Environment:
         from .moons import MoonSky
         self.moons = MoonSky(self.clock.lat)
         self.sun_loss = 0.0                  # Phobos/Deimos Güneş geçişinin kestiği oran
+        from .astro import MarsSky
+        self.astro = MarsSky(self.clock.lat)  # gerçek yıldızlar, gezegenler, Dünya ve Ay (astro.py)
+        self.astro_on = False
 
     def update(self, hour, dust=None, dt=0.0):
         self.hour = hour % 24.0
@@ -52,6 +55,8 @@ class Environment:
             s = M.normalize(np.array(c.sun_vector(self.hour), F32))
             self.irradiance = c.irradiance()
             self.moons.update(self.sol, self.hour, c.dec, c.r_au)
+            self.astro.update(c, self.hour)
+            self.astro_on = True
         else:
             s = M.sun_direction(self.hour, 18.0, 0.0)
             self.irradiance = 590.0
@@ -80,9 +85,9 @@ class Sky:
         self.ctx, self.quad = ctx, quad
         self.prog = res.program("sky", SKY.VS, SKY.FS)
 
-    def draw(self, renderer, env):
+    def set_sky_uniforms(self, env, points=True):
+        """Uydu, gök küresi ve nokta kaynak uniform'ları (çevre sondası da çağırır; orada points=False)."""
         p = self.prog
-        renderer.set_frame(p)
         from .moons import DISPLAY_SCALE, MOONS
         for k in ("phobos", "deimos"):
             st = env.moons.state[k]
@@ -91,6 +96,29 @@ class Sky:
             p.set(f"u_{k}_lit", float(st.lit))
             p.set(f"u_{k}_col", MOONS[k]["color"])
         p.set("u_sun_size", math.radians(0.35 / 2) * 1.8)          # biraz büyütülmüş: ekranda okunur
+        a = env.astro
+        night = max(0.0, min(1.0, 1.0 - env.day * 1.8))
+        n = 0
+        pts = np.zeros((a.MAX_POINTS, 4), F32)
+        cols = np.zeros((a.MAX_POINTS, 3), F32)
+        if env.astro_on and points:
+            P, C = a.points(night, env.dust)
+            n = len(P)
+            pts[:n], cols[:n] = P, C
+        if env.astro_on:
+            p.set("u_sky_rot", a.sky_rot)
+            p.set("u_gal_pole", tuple(float(x) for x in a.gal_pole))
+        else:
+            p.set("u_sky_rot", np.eye(3, dtype=F32))
+            p.set("u_gal_pole", (0.3, 0.85, 0.42))
+        p.set("u_pts", pts)
+        p.set("u_pts_col", cols)
+        p.set("u_npts", int(n))
+
+    def draw(self, renderer, env):
+        p = self.prog
+        renderer.set_frame(p)
+        self.set_sky_uniforms(env)
         ctx = self.ctx
         ctx.depth_func = "<="
         ctx.enable(ctx.DEPTH_TEST)

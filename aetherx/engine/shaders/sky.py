@@ -3,7 +3,9 @@
 GÖKYÜZÜ: tam ekran üçgen; her piksel için bakış yönü ters görüntü-izdüşüm matrisinden.
   * Gündüz: Mars atmosferi (lib.ATMOSPHERE) — karamel gök, güneş çevresinde mavi hâle
   * Güneş diski: Mars'tan görünen açısal çap ~0,35° (Dünya'dan ~0,53°) — yörünge uzaklığı 1,52 AU (NASA)
-  * Gece: yıldızlar (hücre karmalı, titreşimli), Samanyolu bandı
+  * Gece: gerçek parlak yıldızlar ve gezegenler (astro.py: J2000 konumları, Mars ekseninde dönen gök küresi;
+    Mars'tan Dünya ≈ −2 kadir mavimsi "akşam yıldızı"), sönük arka plan yıldızları (karma) ve galaktik
+    ekvatora hizalı Samanyolu bandı
   * Phobos ve Deimos: yön, açısal boyut ve Mars gölgesi işlemcide (moons.py) gerçek yörüngeden; diskler küre
     olarak güneş yönüyle gölgelenir (evre kendiliğinden çıkar), kraterli yüzey gürültüyle. Uydu opaktır: arkasındaki
     yıldızları ve Güneş diskini örter (Güneş geçişi), ama önündeki atmosfer saçılması korunur.
@@ -32,6 +34,28 @@ uniform vec3 u_phobos_col;
 uniform vec3 u_deimos_col;
 uniform float u_sun_size;
 uniform float u_thermal;       // termal görünüm: gökyüzü soğuk (~150 K etkin parlaklık sıcaklığı)
+uniform mat3 u_sky_rot;        // Mars ekvator (gök) çerçevesi → yerel; tersi (transpoze) yıldız küresini döndürür
+uniform vec3 u_gal_pole;       // galaktik kuzey kutbu (yerel) — Samanyolu bandı buna dik
+uniform vec4 u_pts[72];        // gerçek parlak yıldızlar + gezegenler: yön, parlaklık (astro.py)
+uniform vec3 u_pts_col[72];
+uniform int u_npts;
+
+// nokta kaynak: görüntü pikseli boyutunda Gauss (açısal piksel = 2/(P11·H)); parlaklar biraz büyür (göz/kırınım)
+vec3 point_sources(vec3 d) {
+    float pix = 2.0 / (u_proj[1][1] * u_resolution.y);
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 72; i++) {
+        if (i >= u_npts) break;
+        vec4 s = u_pts[i];
+        float c = dot(d, s.xyz);
+        if (c < 0.9995) continue;
+        float ang = sqrt(max(0.0, 2.0 * (1.0 - c)));            // küçük açı yaklaşımı
+        float w = pix * (0.9 + 0.5 * clamp(log2(1.0 + s.w), 0.0, 3.0));
+        float g = exp(-sq(ang / w));
+        acc += u_pts_col[i] * s.w * g;
+    }
+    return acc;
+}
 
 float stars(vec3 d) {
     vec3 p = d * 220.0;
@@ -98,11 +122,15 @@ void main() {
     col += vec3(1.2, 1.0, 0.8) * pow(saturate(mu), 400.0) * 2.5;      // hâle: atmosferde, örtülmez
     float night = saturate(1.0 - u_day * 1.8);
     if (night > 0.0 && dir.y > -0.02) {
-        float s = stars(dir);
-        // Samanyolu: eğik bant boyunca yoğun gürültü
-        vec3 g = normalize(vec3(0.3, 0.85, 0.42));
-        float band = exp(-sq(dot(dir, g)) * 18.0) * (0.4 + 0.6 * fbm(dir.xz * 6.0 + dir.y * 3.0, 4));
+        vec3 cel = transpose(u_sky_rot) * dir;                // gök küresinde sabit yön: yıldızlar Mars'la döner
+        float s = stars(cel) * 0.55;                          // sönük arka plan (prosedürel)
+        // Samanyolu: galaktik ekvator boyunca bant (gerçek yönelim), gök koordinatında gürültü
+        vec3 g = normalize(u_gal_pole + vec3(0.0, 1e-5, 0.0));   // sıfır vektör korunması
+        float band = exp(-sq(dot(dir, g)) * 18.0) * (0.4 + 0.6 * fbm(cel.xy * 6.0 + cel.z * 3.0, 4));
         back += (vec3(s) + vec3(0.06, 0.06, 0.09) * band) * night * (1.0 - u_dust * 0.8);
+    }
+    if (dir.y > -0.02) {
+        back += point_sources(dir) * (1.0 - u_dust * 0.6);   // gece/alacakaranlık ağırlığı işlemcide
     }
     if (dir.y > -0.02) {
         // uydular: atmosfer önlerinde kalır (gündüz soluk görünürler); tozla sönükleşir
