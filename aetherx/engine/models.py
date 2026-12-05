@@ -55,11 +55,12 @@ class Model:
         return self
 
 
-def instantiate(model, res, mats, parent=None, pos=(0, 0, 0), yaw=0.0, scale=1.0):
-    """Modeli sahne düğümü olarak kurar. Parçalar ayrı düğümlerdir (animasyon için ada göre bulunur)."""
+def instantiate(model, res, mats, parent=None, pos=(0, 0, 0), yaw=0.0, scale=1.0, prefix=""):
+    """Modeli sahne düğümü olarak kurar. Parçalar ayrı düğümlerdir (animasyon için ada göre bulunur).
+    prefix: aynı yapıcı farklı ölçülerle kullanılırsa ağ önbelleği anahtarlarını ayırır."""
     root = Node(model.name, pos, M.quat_axis((0, 1, 0), yaw), (scale, scale, scale))
     for p in model.parts:
-        mesh = res.mesh(p.key, p.build)
+        mesh = res.mesh(prefix + p.key, p.build)
         t, q, s = M.decompose(p.m)
         n = Node(p.name, t, q, s)
         n.attach(MeshRenderer(mesh, mats[p.mat], p.shadow))
@@ -240,10 +241,11 @@ def hangar(w=13.0, d=10.0, h=6.0):
     m.add("hg_base", lambda: MS.box(w + 1, 0.4, d + 1, 0.5), "pad", T(0, -0.15))
     m.add("hg_arch", lambda: _arch(w, d, h), "aluminum", T(0, 0.05))
     m.add("hg_back", lambda: _arch_end(w, h), "hab", T(0, 0.05, d / 2 - 0.01))
-    m.add("hg_front_l", lambda: _arch_end(w, h, open_w=7.4), "hab", T(0, 0.05, -d / 2 + 0.01, ry=math.pi))
-    m.add("hg_door", lambda: MS.box(7.2, 4.3, 0.12, 0.5), "yellow", T(0, 2.2, -d / 2 - 0.05), name="hangar_kapisi")
-    for x in (-3.8, 3.8):
-        m.add("hg_rail", lambda: MS.box(0.2, 4.6, 0.2), "steel", T(x, 2.3, -d / 2 - 0.12))
+    ow, dh = min(7.4, w * 0.57), min(4.3, h * 0.72)           # kapı açıklığı (13 m hangarda 7,4 × 4,3 m)
+    m.add("hg_front_l", lambda: _arch_end(w, h, open_w=ow, open_h=dh + 0.1), "hab", T(0, 0.05, -d / 2 + 0.01, ry=math.pi))
+    m.add("hg_door", lambda: MS.box(ow - 0.2, dh, 0.12, 0.5), "yellow", T(0, dh / 2 + 0.05, -d / 2 - 0.05), name="hangar_kapisi")
+    for x in (-ow / 2 - 0.1, ow / 2 + 0.1):
+        m.add("hg_rail", lambda: MS.box(0.2, dh + 0.3, 0.2), "steel", T(x, (dh + 0.3) / 2, -d / 2 - 0.12))
     m.add("hg_charger", lambda: MS.rounded_box(0.6, 1.6, 0.4, 0.08, 2), "steel", T(w / 2 - 0.2, 0.85, -d / 2 - 1.5))
     m.add("hg_charger_light", lambda: MS.box(0.3, 0.1, 0.05), "accent_cyan", T(w / 2 - 0.2, 1.45, -d / 2 - 1.72), shadow=False)
     for x in (-2.5, 2.5):
@@ -277,7 +279,7 @@ def _arch(w, d, h, seg=24):
     return MS.MeshData.merge([md] + walls)
 
 
-def _arch_end(w, h, seg=24, open_w=0.0):
+def _arch_end(w, h, seg=24, open_w=0.0, open_h=4.4):
     r = w / 2
     pts = [(math.cos(math.pi * k / seg) * r, max(0.0, h - r) + math.sin(math.pi * k / seg) * r) for k in range(seg + 1)]
     poly = [(r, 0.0)] + pts + [(-r, 0.0)]
@@ -288,7 +290,7 @@ def _arch_end(w, h, seg=24, open_w=0.0):
     for k in range(len(poly) - 1):
         x0, y0 = poly[k]
         x1, y1 = poly[k + 1]
-        if open_w and max(abs(x0), abs(x1)) < open_w / 2 and max(y0, y1) < 4.4:
+        if open_w and max(abs(x0), abs(x1)) < open_w / 2 and max(y0, y1) < open_h:
             continue
         idx += [c, k, k + 1]
     md = MS.MeshData(pos, idx, [(0, 0, -1)] * len(pos), [(p[0], p[1]) for p in pos])
@@ -513,33 +515,115 @@ def rock_variants(n=6, seed=11):
     return out
 
 
-STRUCTURE_MODELS = {
-    "hab_a": lambda s: habitat(min(s["w"], s["d"]) / 2, "hab"),
-    "hab_b": lambda s: habitat(min(s["w"], s["d"]) / 2, "hab"),
-    "hab_c": lambda s: habitat(min(s["w"], s["d"]) / 2, "hab"),
-    "control": lambda s: control_center(s["w"], s["d"]),
-    "lab": lambda s: laboratory(s["w"], s["d"]),
-    "energy": lambda s: energy_center(s["w"], s["d"]),
-    "hangar": lambda s: hangar(s["w"], s["d"], s["h"]),
-    "depot": lambda s: depot(s["w"], s["d"]),
-    "greenhouse": lambda s: greenhouse(s["w"], s["d"]),
-    "comms": lambda s: comms_tower(s["h"]),
-    "pad": lambda s: launch_pad(s["w"] / 2),
-}
-
-
-# ============================================================================ keşif dronu
-def drone():
-    """Ingenuity benzeri eş eksenli helikopter dronu (NASA Ingenuity: 1,8 kg, 1,2 m pervane, ~2.400 dev/dk).
-    Pervaneler ayrı parçalar (rotor_ust / rotor_alt): props.py döndürür."""
-    m = Model("keşif dronu")
-    m.add("dr_body", lambda: MS.rounded_box(0.22, 0.16, 0.2, 0.03, 2), "rover", T(0, 0.38), name="govde")
-    m.add("dr_mast", lambda: MS.cylinder(0.02, 0.42, 8), "steel", T(0, 0.46), name="direk")
-    m.add("dr_solar", lambda: MS.box(0.3, 0.015, 0.18), "solar", T(0, 0.9), name="panel")
-    for i in range(4):
-        a = i / 4 * math.tau + math.pi / 4
-        m.add("dr_leg", lambda: MS.tube([(0, 0.32, 0), (0.32, 0.0, 0)], 0.008, 5), "aluminum", T(ry=-a), name="bacak")
-    for nm, y in (("rotor_alt", 0.62), ("rotor_ust", 0.74)):
-        m.add("dr_rotor", lambda: MS.MeshData.merge([MS.box(1.2, 0.008, 0.07), MS.cylinder(0.03, 0.03, 10).translated(0, -0.015, 0)]),
-              "rover_frame", T(0, y), name=nm)                     # iki kanatlı pervane + göbek
+# ============================================================================ koloni yapıları
+# Koloni görünümü (colonyview.py) için ek yapılar. Ölçüler metre; ayak izi = hücre × colonyview.S.
+# Gerçek dayanaklar: güneş panelleri ve fisyon reaktörü NASA Fission Surface Power (40 kWe, radyatör kanatlı);
+# buz sondajı NASA/Honeybee TRIDENT matkabı ve PRIME-1 benzeri; regolit kalkanı (kum torbası seti) ESA/NASA
+# Ay üssü önerilerindeki regolit örtüsü. Biçimler temsilidir [VARSAYIM: oran ve ayrıntı oyun ölçeğinde].
+def solar_field(w=8.0, d=8.0):
+    m = Model("güneş tarlası")
+    m.add("sf_base", lambda: MS.box(w, 0.12, d, 0.5), "pad", T(0, -0.04))
+    nx, nz = max(1, int(w / 3.6)), max(1, int(d / 2.9))
+    for a in range(nx):
+        for b in range(nz):
+            px, pz = -w / 2 + (a + 0.5) * w / nx, -d / 2 + (b + 0.5) * d / nz
+            m.add("sol_post", lambda: MS.cylinder(0.07, 1.1, 8), "steel", T(px, 0, pz))
+            m.add("sol_panel", lambda: MS.box(3.2, 0.06, 2.1, 0.5), "solar", T(px, 1.25, pz, rx=-0.42), name="izleyici_panel")
+            m.add("sol_frame", lambda: _window_frame(3.2, 2.1, 0.06, 0.05), "aluminum", T(px, 1.25, pz, rx=-0.42 - math.pi / 2),
+                  name="izleyici_cerceve")
+    m.add("sf_inv", lambda: MS.rounded_box(0.9, 0.9, 0.6, 0.06, 2), "aluminum", T(w / 2 - 0.6, 0.45, d / 2 - 0.4))
+    m.add("sf_led", lambda: MS.box(0.3, 0.06, 0.04), "accent_cyan", T(w / 2 - 0.6, 0.8, d / 2 - 0.08), shadow=False)
     return m
+
+
+def reactor(w=8.0, d=8.0):
+    m = Model("fisyon reaktörü")
+    m.add("rx_pad", lambda: MS.cylinder(min(w, d) / 2 - 0.3, 0.3, 40), "pad", T(0, -0.1))
+    m.add("reac_body", lambda: MS.cylinder(1.6, 3.0, 40).compute_tangents(), "aluminum", T(0, 0.3, 0))
+    m.add("reac_top", lambda: MS.dome(1.6, 40, 12), "hab", T(0, 3.3, 0))
+    m.add("reac_band", lambda: _ring(1.6, 0.2, 0.06, 40), "yellow", T(0, 2.2, 0))
+    for i in range(8):                                        # radyatör kanatları (atık ısıyı uzaya yayar)
+        a = i / 8 * math.tau
+        m.add("reac_fin", lambda: MS.box(1.5, 2.4, 0.05), "steel", T(math.cos(a) * 2.1, 1.6, math.sin(a) * 2.1, ry=-a))
+    for i in range(10):                                       # güvenlik çiti
+        a = i / 10 * math.tau
+        m.add("rx_fence", lambda: MS.cylinder(0.05, 1.2, 6), "yellow", T(math.cos(a) * (min(w, d) / 2 - 0.5), 0.1,
+                                                                        math.sin(a) * (min(w, d) / 2 - 0.5)))
+    m.add("rx_lamp", lambda: MS.uv_sphere(0.1, 10, 6), "beacon", T(0, 4.95, 0), shadow=False, name="isaret")
+    m.light((0, 3.8, 2.2), (1.0, 0.9, 0.6), 3.0, 7.0)
+    return m
+
+
+def battery_bank(w=8.0, d=4.0):
+    m = Model("batarya deposu")
+    m.add("bt_base", lambda: MS.box(w, 0.25, d, 0.5), "pad", T(0, -0.08))
+    n = max(2, int(w / 1.6))
+    for i in range(n):
+        x = -w / 2 + (i + 0.5) * w / n
+        m.add("bt_cell", lambda: MS.rounded_box(1.2, 1.6, d * 0.6, 0.08, 2), "aluminum", T(x, 0.9, 0))
+        m.add("bt_strip", lambda: MS.box(0.9, 0.08, 0.04), "accent_cyan", T(x, 1.4, -d * 0.3 - 0.02), shadow=False)
+    m.add("bt_cable", lambda: MS.box(w - 0.6, 0.12, 0.3), "rubber", T(0, 0.08, d / 2 - 0.4))
+    return m
+
+
+def oxygen_plant(w=8.0, d=8.0):
+    m = Model("oksijen tesisi")
+    m.add("ox_base", lambda: MS.box(w, 0.3, d, 0.5), "pad", T(0, -0.1))
+    m.add("ox_body", lambda: MS.rounded_box(w * 0.5, 2.6, d * 0.45, 0.2, 3).compute_tangents(), "hab", T(-w * 0.18, 1.3, -d * 0.15))
+    m.add("ox_vent", lambda: MS.cylinder(0.3, 1.0, 16), "steel", T(-w * 0.28, 2.6, -d * 0.2))
+    for i in range(3):                                        # O₂ tankları (dikey kapsül)
+        x = w * 0.18 + (i - 1) * 1.2
+        m.add("ox_tank", lambda: MS.capsule(0.45, 2.2, 16, 5), "aluminum", T(x, 1.55, d * 0.22))
+        m.add("ox_band", lambda: _ring(0.46, 0.12, 0.03, 24), "accent_cyan", T(x, 1.6, d * 0.22))
+    m.add("ox_pipe", lambda: MS.tube([(-1.2, 0.0, 0.0), (0.0, 0.6, 0.0), (2.2, 0.6, 0.0)], 0.08, 8), "steel",
+          T(-w * 0.05, 1.0, d * 0.05))
+    m.add("ox_win", lambda: MS.box(1.2, 0.6, 0.06), "window", T(-w * 0.18, 1.7, -d * 0.15 + d * 0.225 + 0.03), name="pencere")
+    m.light((-w * 0.18, 2.4, d * 0.2), (0.7, 0.95, 1.0), 3.0, 7.0)
+    return m
+
+
+def ice_drill(w=8.0, d=8.0):
+    m = Model("buz sondajı")
+    m.add("id_base", lambda: MS.box(w * 0.8, 0.3, d * 0.8, 0.5), "pad", T(0, -0.1))
+    m.add("id_tower", lambda: _lattice(7.0, 1.4), "steel", T(0, 0.2, 0))
+    m.add("id_pipe", lambda: MS.cylinder(0.12, 7.6, 12), "aluminum", T(0, -0.6, 0), name="matkap")
+    m.add("id_head", lambda: MS.rounded_box(1.0, 0.6, 1.0, 0.08, 2), "yellow", T(0, 6.8, 0))
+    m.add("id_house", lambda: MS.rounded_box(2.6, 1.8, 2.0, 0.12, 2).compute_tangents(), "yellow", T(-w * 0.25, 0.95, d * 0.22))
+    m.add("id_tank", lambda: MS.capsule(0.55, 2.0, 16, 5), "aluminum", T(w * 0.28, 0.7, d * 0.2, rz=math.pi / 2))
+    m.add("id_lamp", lambda: MS.uv_sphere(0.08, 10, 6), "beacon", T(0, 7.25, 0), shadow=False, name="isaret")
+    return m
+
+
+def regolith_berm(w=12.0, d=4.0):
+    """Kum torbası seti: üç sıra, yukarı doğru daralır."""
+    m = Model("regolit kalkanı")
+    for row, (n, y) in enumerate(((int(w / 1.1), 0.3), (int(w / 1.1) - 1, 0.85), (int(w / 1.1) - 2, 1.35))):
+        for i in range(n):
+            x = -w / 2 + (i + 0.5 + row * 0.5) * w / int(w / 1.1)
+            m.add(f"bm_bag{row}", lambda r=row: MS.rounded_box(1.05, 0.55, d * (0.7 - r * 0.15), 0.2, 3),
+                  "rock_red" if (i + row) % 3 else "rock",
+                  T(x, y, 0, ry=0.04 * ((i * 7 + row) % 3 - 1)), name=f"torba{row}")
+    return m
+
+
+def _colony_hab(fw, fd, key):
+    return habitat(round(min(fw, fd) / 2 * 0.62, 1), key)
+
+
+# koloni bina anahtarı (data.COLONY_BUILDINGS) -> yapıcı(w, d). Ölçüler ayak izinin dönmemiş hâli.
+COLONY_MODELS = {
+    "house": lambda w, d: _colony_hab(w, d, "house"),
+    "gym": lambda w, d: _colony_hab(w, d, "gym"),
+    "mine": lambda w, d: hangar(w * 0.92, d * 0.86, 4.2),
+    "hut": lambda w, d: laboratory(w * 0.86, d * 0.7),
+    "hospital": lambda w, d: laboratory(w * 0.88, d * 0.7),
+    "school": lambda w, d: control_center(w * 0.86, d * 0.72),
+    "park": lambda w, d: greenhouse(w * 0.9, d * 0.8),
+    "greenhouse": lambda w, d: greenhouse(w * 0.9, d * 0.8),
+    "solar": lambda w, d: solar_field(w * 0.92, d * 0.92),
+    "battery": lambda w, d: battery_bank(w * 0.9, d * 0.8),
+    "oxygen": lambda w, d: oxygen_plant(w * 0.92, d * 0.92),
+    "icedrill": lambda w, d: ice_drill(w, d),
+    "reactor": lambda w, d: reactor(w, d),
+    "shield": lambda w, d: regolith_berm(w * 0.95, d * 0.9),
+}

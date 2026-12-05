@@ -6,14 +6,14 @@ Amaç: "hızlı mı?" sorusuna ölçüyle cevap vermek — aynı kamera yolu, ay
 OpenGL, gerçek ekran kartından çok yavaştır).
 
 Kullanım (pencere açmadan, EGL ile):
-    python -m aetherx.engine.benchmark --quality high --size 1280x720 --frames 240 --out sonuc.json
-Oyun içinden: konsol (F10) → `bench [kare]` (açık sahnede kısa ölçüm).
+    python -m aetherx.engine.benchmark --planet mars --quality high --size 1280x720 --frames 240 --out sonuc.json
+Sahne: koloni görünümü (colonyview.py) örnek bir koloniyle; --planet ile Ay/Mars/Venüs/Kallisto.
 
 Senaryolar (her biri kendi kamera yolunda):
   gunduz      — koloni üstünde öğle (10:00), açık hava
   gun_batimi  — alçak güneş, uzun gölgeler, ışık hüzmeleri (18:20)
-  gece        — fenerler, yapı lambaları, yıldızlar (22:30)
-  firtina     — bölgesel toz fırtınası (toz 0,8), parçacık perdesi
+  gece        — yapı lambaları, pencereler, yıldızlar (22:30)
+  firtina     — toz fırtınası (toz 0,8; yalnız Mars'ta etkili)
 Ölçülenler: kare süresi (CPU duvar saati, ctx.finish ile GPU tamamlanması dahil), geçiş başına işlemci süresi,
 destekleniyorsa GPU zaman sorguları; çizim çağrısı ve üçgen sayısı. İstatistik: ortalama, medyan, p95, p99,
 "%1 en düşük FPS" (en yavaş %1 karelerin ortalamasından), en kötü kare.
@@ -46,34 +46,19 @@ SCENARIOS = {
 }
 
 
-class HeadlessExplore:
-    """MarsView'in okuduğu kadar keşif ekranı (oyun döngüsü olmadan)."""
-
-    def __init__(self):
-        import types
-        from ..mars.ascent import Ascent
-        from ..mars.player import Player
-        from ..mars.render import Camera as SoftCam
-        from ..mars.rover import Rover
-        from ..mars.world import World
-        self.world = World()
-        self.player = Player(self.world, 3.0, 9.0, math.pi)
-        self.rover = Rover(self.world, 7.0, 9.5, -math.pi / 2)
-        self.ascent = Ascent()
-        self.st = {"flyover_done": True}
-        self.modules = {}
-        self.r = types.SimpleNamespace(cam=SoftCam())
-        self.r.cam.snap(3.0, 0.0, 9.0)
-        self._hour = 10.0
-        self._sol = 140
-        self.dust_level = 0.12
-        self.weather = None
-
-    def hour(self):
-        return self._hour
-
-    def sol(self):
-        return self._sol
+def headless_colony(planet="mars", hour=10.0):
+    """Oyun döngüsü olmadan örnek koloni (Colony3D): 2 habitat + yaşam destek yapıları, 8 kolonist."""
+    import types
+    from .. import data as D
+    from ..colony3d import Colony3D
+    keys = ("house", "mine", "hut", "solar", "oxygen", "reactor", "greenhouse", "shield", "icedrill", "battery")
+    col = {"pop": 8, "level": 3, "happiness": 70,
+           "buildings": {b["key"]: (2 if b["key"] == "house" else 1 if b["key"] in keys else 0) for b in D.COLONY_BUILDINGS}}
+    game = types.SimpleNamespace(s={"clock": {"minutes": hour * 60.0}})
+    w = Colony3D(types.SimpleNamespace(app=None))
+    w.setup(planet, col, game)
+    w.cam.edge_pan = False
+    return w
 
 
 def percentile(xs, q):
@@ -101,15 +86,10 @@ class Benchmark:
         self.v, self.fb, self.size = view, fb, size
 
     def _set_scenario(self, sc):
-        ex = self.v.ex
-        if hasattr(ex, "_hour"):
-            ex._hour = sc["hour"]
-            ex.dust_level = sc["dust"]
-        else:                                                    # gerçek oyunda saati değiştirmeyiz: gök saati sabitlenir
-            self.v.hour_override = sc["hour"]
-        wt = getattr(ex, "weather", None)
-        if wt is not None and hasattr(wt, "force"):
-            wt.force(sc["weather"])
+        self.v.hour_override = sc["hour"]                        # oyun saati değişmez: yalnız gök saati sabitlenir
+        self._dust = getattr(self.v, "dust_level", None)
+        if self._dust is not None:
+            self.v.dust_level = sc["dust"]
 
     def run(self, name, frames=240, warmup=20, dt=1.0 / 60.0):
         from .cinematic import CameraPath
@@ -152,9 +132,8 @@ class Benchmark:
             v.hour_override = old_override
             if hasattr(v, "set_profiling"):
                 v.set_profiling(prof_was)
-            wt = getattr(v.ex, "weather", None)
-            if wt is not None:
-                wt.forced = None
+            if self._dust is not None:
+                v.dust_level = self._dust
         out = summarize(frame_ms)
         out.update(scenario=name, cpu_pass_ms={k: float(np.mean(x)) if x else 0.0 for k, x in cpu.items()},
                    gpu_pass_ms=gpu, draw_calls=float(np.mean(draws)) if draws else 0.0,
@@ -199,27 +178,27 @@ def main(argv=None):
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--frames", type=int, default=240)
     ap.add_argument("--scenarios", default=",".join(SCENARIOS))
+    ap.add_argument("--planet", default="mars", choices=("moon", "mars", "venus", "jupiter"))
     ap.add_argument("--out", default=None, help="JSON çıktı dosyası")
     a = ap.parse_args(argv)
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     w, h = (int(x) for x in a.size.lower().split("x"))
     from . import context
-    from .marsview import MarsView
+    from .colonyview import ColonyView
     g = context.create_standalone_context()
     if g is None:
         print("OpenGL 3.3 bağlamı kurulamadı (EGL/sürücü yok).")
         return 2
     ctx = g.ctx
-    ex = HeadlessExplore()
     t0 = time.perf_counter()
-    v = MarsView(ctx, ex, a.quality)
+    v = ColonyView(ctx, headless_colony(a.planet), a.quality)
     build_s = time.perf_counter() - t0
     out_tex = ctx.texture((w, h), 4)
     fb = ctx.framebuffer(color_attachments=[out_tex])
     bench = Benchmark(v, fb, (w, h))
     results = [bench.run(n, a.frames) for n in a.scenarios.split(",") if n in SCENARIOS]
     info = system_info(ctx)
-    info.update(quality=a.quality, size=[w, h], scene_build_s=round(build_s, 2))
+    info.update(planet=a.planet, quality=a.quality, size=[w, h], scene_build_s=round(build_s, 2))
     print(format_report(results, info))
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:

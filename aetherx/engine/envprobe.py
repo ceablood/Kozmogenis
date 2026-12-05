@@ -34,7 +34,7 @@ class EnvProbe:
         self.updates = 0
 
     def needs_update(self, env):
-        k = (tuple(np.round(env.sun_dir, 3)), round(env.dust, 2), round(env.day, 2))
+        k = (tuple(np.round(env.sun_dir, 3)), round(env.dust, 2), round(env.day, 2), getattr(env, "planet", "mars"))
         if self.key is None:
             return True
         if env.time - self.t_last < 1.0:
@@ -72,7 +72,7 @@ class EnvProbe:
         sh = getattr(self.r, "sh", None)
         if sh is not None and sh.enabled:                   # yaygın ışık için küresel harmonikler (shlight.py)
             sh.update(faces, vps, self.size, env)
-        self.key = (tuple(np.round(env.sun_dir, 3)), round(env.dust, 2), round(env.day, 2))
+        self.key = (tuple(np.round(env.sun_dir, 3)), round(env.dust, 2), round(env.day, 2), getattr(env, "planet", "mars"))
         self.t_last = env.time
         self.updates += 1
         return True

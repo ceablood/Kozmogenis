@@ -18,9 +18,10 @@ from .scene import MeshRenderer, Node
 F32 = np.float32
 
 
-def batch(scene, res, mesh_data_of, predicate, cell=48.0):
+def batch(scene, res, mesh_data_of, predicate, cell=48.0, tag=""):
     """predicate(node, comp) -> True ise birleştir. mesh_data_of(gpu_mesh) -> MeshData (yerel).
-    Dönüş: (oluşturulan toplu düğüm sayısı, birleştirilen parça sayısı)."""
+    tag: ağ önbelleği adını ayırır (aynı sahnede birden çok kez toplanırsa). Dönüş: (oluşturulan toplu düğüm
+    sayısı, birleştirilen parça sayısı)."""
     groups = defaultdict(list)                       # (malzeme id, hücre) -> [(MeshData, dünya matrisi)]
     mats = {}
     removed = 0
@@ -50,7 +51,7 @@ def batch(scene, res, mesh_data_of, predicate, cell=48.0):
                 d.compute_tangents()
             parts.append(d.transform(w))
         merged = MS.MeshData.merge(parts)
-        name = f"batch_{key[0]}_{key[1]}_{key[2]}_{int(key[3])}"
+        name = f"batch{tag}_{key[0]}_{key[1]}_{key[2]}_{int(key[3])}"
         gm = res.mesh(name, lambda m=merged: m)
         n = scene.root.add(Node(name))
         n.attach(MeshRenderer(gm, mats[key], shadow=key[3]))

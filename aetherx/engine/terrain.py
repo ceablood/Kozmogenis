@@ -2,7 +2,7 @@
 """
 GPU ARAZİSİ
 Yükseklik haritası: 1024 m × 1024 m, 1 m çözünürlük (1024² R32F doku).
-  * Oyun alanı (200 m × 200 m) mars.world.World.height ile birebir aynıdır: çarpışma, NPC ve rover ile tutarlı.
+  * Oyun alanı (merkez ±120 m) dünya nesnesinin height(X, Z) işleviyle birebir aynıdır (koloni: colonyview.Site).
   * Dışarısı yalnız görseldir: alan kenarından uzaklaştıkça yükselen uzak tepe ve krater kenarları (fbm + sırt
     gürültüsü); ufukta gerçek 3B dağlar görünür, eski çizicideki düz siluet bandının yerini alır.
 Geometri: tek bir 32×32 kareli parça (patch) + eteği; her LOD için ayrı indis seti. Parçalar 32 m'lik ızgarada,
@@ -66,14 +66,17 @@ def build_heightmap(world):
 
 
 def build_mask(world):
-    from ..mars.world import on_road, CRATERS
+    """Maske: r yol, g krater tabanı. Dünya nesnesi isteğe bağlı olarak `on_road(x, z)` ve `craters`
+    [(cx, cz, r, derinlik)] sağlar; yoksa boş kalır (koloni görünümü)."""
     xs = -EXTENT / 2 + (np.arange(RES, dtype=F32) + 0.5) * EXTENT / RES
     X, Z = np.meshgrid(xs, xs, indexing="xy")
     m = np.zeros((RES, RES, 4), np.uint8)
-    road = np.vectorize(on_road)(X[384:640, 384:640], Z[384:640, 384:640]) if True else None
-    m[384:640, 384:640, 0] = (road * 255).astype(np.uint8)
+    on_road = getattr(world, "on_road", None)
+    if on_road is not None:
+        road = np.vectorize(on_road)(X[384:640, 384:640], Z[384:640, 384:640])
+        m[384:640, 384:640, 0] = (road * 255).astype(np.uint8)
     g = np.zeros((RES, RES), F32)
-    for cx, cz, r, dep in CRATERS:
+    for cx, cz, r, dep in getattr(world, "craters", ()):
         dd = np.sqrt((X - cx) ** 2 + (Z - cz) ** 2) / r
         g = np.maximum(g, np.clip(1 - dd * 1.15, 0, 1))
     m[..., 1] = (g * 255).astype(np.uint8)
@@ -131,7 +134,7 @@ class Terrain:
         self.quality = quality
         from . import cache
         H = cache.heightmap(world, build_heightmap)
-        self.H = H
+        self.H = H = np.array(H, F32)              # yazılabilir kopya (refresh_region)
         self.hm_tex = ctx.texture((RES, RES), 1, H.tobytes(), dtype="f4")
         self.hm_tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.hm_tex.repeat_x = self.hm_tex.repeat_y = False
@@ -153,6 +156,7 @@ class Terrain:
         self.t_bas = res.texset("basalt", n=n)
         self.detail = 0.0 if quality == "low" else 1.0
         self.frost = 0.0
+        self.tint = (1.0, 1.0, 1.0, 0.0)       # gezegen zemini (sky.PROFILES): Mars dokuları başka gezegene uyarlanır
         self.track_dirty = False
         from .tracks import TrackDetail
         self.tracks = TrackDetail(ctx) if quality != "low" else None    # oyuncu çevresinde 3 cm ayrıntılı izler
@@ -227,6 +231,7 @@ class Terrain:
         for k, name in enumerate(("u_a0", "u_n0", "u_o0", "u_a1", "u_n1", "u_o1")):
             p.set(name, 12 + k)
         p.set("u_detail", self.detail)
+        p.set("u_tint", tuple(float(x) for x in self.tint))
         fr = self.frost if isinstance(self.frost, tuple) else (float(self.frost), float(self.frost))
         p.set("u_frost", (float(fr[0]), float(fr[1])))
         if self.tracks is not None and self.tracks.tex is not None:
@@ -256,6 +261,16 @@ class Terrain:
             self._vao(p, step).render(instances=len(arr))
 
     # ------------------------------------------------------------ izler
+    def refresh_region(self, height_fn, lo, hi):
+        """[lo, hi]² (m) penceresindeki yükseklikleri yeniden hesapla ve yalnız o bölgeyi GPU'ya yaz (koloni temelleri)."""
+        i0 = max(0, int((lo + EXTENT / 2) / EXTENT * RES))
+        i1 = min(RES, int(math.ceil((hi + EXTENT / 2) / EXTENT * RES)))
+        xs = -EXTENT / 2 + (np.arange(i0, i1, dtype=F32) + 0.5) * EXTENT / RES
+        X, Z = np.meshgrid(xs, xs, indexing="xy")
+        sub = np.nan_to_num(np.asarray(height_fn(X, Z), F32))
+        self.H[i0:i1, i0:i1] = sub
+        self.hm_tex.write(np.ascontiguousarray(sub).tobytes(), viewport=(i0, i0, i1 - i0, i1 - i0))
+
     def paint_track(self, x, z, radius=0.45, k=0.5):
         """Lastik izi: maskenin mavi kanalına yazar (toplu yükleme: flush)."""
         u = int((x + EXTENT / 2) / EXTENT * RES)

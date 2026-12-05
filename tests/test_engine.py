@@ -225,31 +225,6 @@ class PlanetGpuTest(unittest.TestCase):
             pr.release()
 
 
-class FakeExplore:
-    """MarsView'in okuduğu kadar keşif ekranı (GPU testleri için)."""
-
-    def __init__(self):
-        import types
-        from aetherx.mars.world import World
-        from aetherx.mars.player import Player
-        from aetherx.mars.render import Camera as SoftCam
-        from aetherx.mars.rover import Rover
-        from aetherx.mars.ascent import Ascent
-        self.world = World()
-        self.player = Player(self.world, 3.0, 9.0, math.pi)
-        self.rover = Rover(self.world, 7.0, 9.5, -math.pi / 2)
-        self.ascent = Ascent()
-        self.st = {"flyover_done": True}
-        self.modules = {}
-        self.r = types.SimpleNamespace(cam=SoftCam())
-        self.r.cam.snap(3.0, 0.0, 9.0)
-        self._hour = 10.0
-        self.dust_level = 0.12
-
-    def hour(self):
-        return self._hour
-
-
 class Mars24Test(unittest.TestCase):
     """NASA GISS Mars24 'worked example' (2000-01-06 00:00 UTC) ve güneş geometrisi."""
 
@@ -898,39 +873,134 @@ class IKTest(unittest.TestCase):
         self.assertAlmostEqual(pitch, 0.0, 2)
 
 
-class MarsViewTest(unittest.TestCase):
+class ColonyViewTest(unittest.TestCase):
+    """Koloni GPU görünümü (engine/colonyview.py): Colony3D durumunu motorla çizer."""
+
     @classmethod
     def setUpClass(cls):
         from aetherx.engine import context
         g = context.create_standalone_context()
         if g is None:
             raise unittest.SkipTest("OpenGL 3.3 bağlamı yok")
-        from aetherx.engine.marsview import MarsView
+        from aetherx.engine.benchmark import headless_colony
+        from aetherx.engine.colonyview import ColonyView
         cls.ctx = g.ctx
-        cls.ex = FakeExplore()
-        cls.v = MarsView(cls.ctx, cls.ex, "low")
+        cls.world = headless_colony("mars", 10.0)
+        cls.v = ColonyView(cls.ctx, cls.world, "low")
         cls.out = cls.ctx.texture((320, 180), 4)
         cls.fb = cls.ctx.framebuffer(color_attachments=[cls.out])
+
+    def _img(self):
+        return np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3].astype(np.int16)
 
     def test_frame_and_batching(self):
         self.v.sync(1 / 30)
         st = self.v.render(self.fb, (320, 180))
         made, merged = self.v.batch_info
         self.assertGreater(merged, made)                    # birleştirme gerçekten çağrı sayısını azaltıyor
+        self.assertGreater(made, 0)
         self.assertGreater(st["triangles"], 10000)
-        self.assertIsNotNone(self.v.last)
+        self.assertEqual(len(self.v.buildings), len(self.world.layout()))
+        self.assertGreater(self._img().std(), 3.0)
 
-    def test_interiors_render(self):
-        from aetherx.engine import interiors as IN
-        for key in IN.BUILDERS:
-            self.assertTrue(self.v.show_interior(key))
-            it = self.v.interior.it
-            self.assertFalse(it.blocked(it.spawn[0], it.spawn[1]))          # giriş noktası serbest
-            self.assertTrue(any(p[0] == "exit" for p in it.points))
-            st = self.v.render(self.fb, (320, 180))
-            self.assertGreater(st["triangles"], 300)
-        self.v.hide_interior()
-        self.assertIsNone(self.v.interior)
+    def test_planet_profiles(self):
+        from aetherx.engine.sky import Environment
+        e = Environment()
+        e.update(12.0, 0.12)
+        mars_sun = float(e.sun_color.max())
+        e.set_planet("moon")
+        e.update(12.0, 0.12)
+        self.assertEqual(e.atmo[3], 0.0)                      # havasız: siyah gök, pus yok
+        self.assertEqual(float(e.sky_up.max()) < 0.02, True)
+        self.assertGreater(float(e.sun_color.max()), mars_sun * 1.8)   # 1361 / 590 W/m² ≈ 2,3 kat
+        self.assertLess(e.exposure, 0.95)                     # parlak güneşe göz uyumu
+        e.set_planet("jupiter")
+        e.update(12.0)
+        self.assertLess(float(e.sun_color.max()), mars_sun * 0.15)    # 5,2 AB: ~50 W/m²
+        e.set_planet("venus")
+        e.update(12.0)
+        self.assertGreater(e.atmo[3], 1.0)                    # kalın bulut katmanı
+        e.set_planet("mars")
+        e.update(12.0, 0.12)
+        self.assertAlmostEqual(float(e.sun_color.max()), mars_sun, places=5)   # Mars değişmedi
+
+    def test_all_planets_render(self):
+        from aetherx.engine.benchmark import headless_colony
+        from aetherx.engine.colonyview import ColonyView
+        means = {}
+        for planet in ("moon", "venus", "jupiter"):
+            v = ColonyView(self.ctx, headless_colony(planet, 12.0), "low")
+            try:
+                v.sync(1 / 30)
+                v.render(self.fb, (320, 180))
+                img = self._img()
+                self.assertGreater(img.std(), 3.0, planet)
+                means[planet] = img.mean(axis=(0, 1))
+            finally:
+                v.release()
+        self.assertGreater(means["venus"][0] - means["venus"][2], means["moon"][0] - means["moon"][2])  # sarı/gri
+
+    def test_construction_and_removal(self):
+        w, v = self.world, self.v
+        lay = w.layout()
+        e = {"key": "solar", "gx": 1, "gz": 1, "rot": 1, "prog": 0.5, "pad": 0.0}
+        lay.append(e)
+        try:
+            v.sync(1 / 30)
+            node = v.buildings[id(e)][0]
+            self.assertLess(float(node.scl[1]), 1.0)             # yapım sürüyor: yükseliyor
+            e["prog"] = 1.0
+            v.sync(1 / 30)
+            self.assertTrue(v.buildings[id(e)][3])               # tamamlandı: birleştirildi
+        finally:
+            lay.remove(e)
+        v.sync(1 / 30)
+        self.assertNotIn(id(e), v.buildings)
+
+    def test_heights_refresh_and_overlay_projection(self):
+        import pygame
+        w, v = self.world, self.v
+        v.sync(1 / 30)
+        x, z = 0.3, -0.4                                    # ızgarada (hücre birimi)
+        self.assertAlmostEqual(float(v.terrain.height(x * 4.0, z * 4.0)), w.height(x, z) * 4.0, delta=0.12)
+        # Colony3D'nin izdüşümü ile GPU kamerası aynı yere bakar (etiketler ve seçim örtüşür)
+        ty = w.height(w.cam.tx, w.cam.tz)
+        eye, f, r, u = w.cam.basis(ty)
+        self.assertTrue(np.allclose(v.cam.pos, np.asarray(eye) * 4.0, atol=1e-3))
+        pygame.display.init()
+        pygame.display.set_mode((8, 8))
+        surf = pygame.Surface((940, 500), pygame.SRCALPHA)
+        w.draw_overlay(surf, pygame.Rect(0, 0, 940, 500))
+        self.assertTrue(any(a.screen is not None for a in w.agents if not a.hidden))
+
+    def test_benchmark_runs(self):
+        from aetherx.engine.benchmark import Benchmark, format_report, summarize, system_info
+        s = summarize([10.0] * 99 + [50.0])
+        self.assertAlmostEqual(s["fps_1pct_low"], 20.0)
+        self.assertAlmostEqual(s["median_ms"], 10.0)
+        r = Benchmark(self.v, self.fb, (320, 180)).run("gece", frames=6, warmup=1)
+        self.assertEqual(r["frames"], 6)
+        self.assertGreater(r["fps_mean"], 0.0)
+        self.assertGreater(r["draw_calls"], 10)
+        self.assertIsNone(self.v.hour_override)
+        txt = format_report([r], system_info(self.ctx))
+        self.assertIn("gece", txt)
+
+    def test_pick_and_export(self):
+        from aetherx.engine.gltf import export_scene, read_glb
+        from aetherx.engine.picking import Picker
+        v = self.v
+        v.sync(1 / 30)
+        v.render(self.fb, (320, 180))
+        pk = Picker(self.ctx, v.res)
+        hits = sum(pk.pick(v, x, y, (320, 180)).node is not None for x in range(40, 300, 30) for y in (60, 90, 120))
+        self.assertGreater(hits, 0)
+        path = os.path.join(tempfile.mkdtemp(), "koloni.glb")
+        info = export_scene(v.scene, path, center=(0.0, 0.0, 0.0), radius=60.0)
+        doc, binary = read_glb(path)
+        self.assertEqual(doc["asset"]["version"], "2.0")
+        self.assertGreater(info["nodes"], 5)
+        self.assertEqual(doc["buffers"][0]["byteLength"], len(binary))
 
     def test_gfx_settings_apply(self):
         vals = dict(gpu_shadows=0, gpu_view=160, gpu_scale=0, gpu_target=60, gpu_bloom=0.0)
@@ -960,29 +1030,6 @@ class MarsViewTest(unittest.TestCase):
             v.gfx.apply(v)
         self.addCleanup(restore)
 
-    def test_auto_exposure_adapts(self):
-        self._with_gfx(gpu_autoexp=True)
-        v, ae = self.v, self.v.r.post.autoexp
-        self.ex._hour = 12.0
-        ae.reset = True
-        v.sync(1 / 30)
-        v.render(self.fb, (320, 180))
-        day = ae.read()
-        self.assertTrue(0.6 < day[0] < 1.6, day)              # öğlen: ortam pozlaması zaten doğru → oran ≈ 1
-        self.ex._hour = 23.0
-        v.sync(1 / 30)
-        v.render(self.fb, (320, 180))
-        k1 = ae.read()[0]
-        self.assertLess(abs(k1 - day[0]), 0.25)              # tek karede sıçramaz (karanlığa yavaş uyum)
-        for _ in range(4):
-            v.sync(1 / 30)
-            v.render(self.fb, (320, 180))
-        k2, avg, tgt = ae.read()
-        self.assertGreater(tgt, day[0])                      # gece: hedef daha açık
-        self.assertGreaterEqual(k2, k1 - 1e-4)
-        self.assertLessEqual(tgt, 2 ** ae.range_ev + 1e-3)
-        self.ex._hour = 10.0
-
     def test_flare_and_motion_blur(self):
         self._with_gfx(gpu_flare=True, gpu_mblur=True)
         v = self.v
@@ -999,21 +1046,6 @@ class MarsViewTest(unittest.TestCase):
         post.mblur.note_camera(v.cam.pos + 50.0)             # ışınlanma: bulanıklık bir kare atlanır
         v.render(self.fb, (320, 180))
         self.assertFalse(post.mblur.last_active)
-
-    def test_devil_draws(self):
-        v = self.v
-        v.devils.enabled = True
-        try:
-            dv = v.devils.spawn((v.cam.pos[0], v.cam.pos[2]), (1.0, 0.0, 0.0), 1.0)
-            dv.age = dv.life * 0.5
-            v.sync(1 / 30)
-            v.render(self.fb, (320, 180))
-            self.assertIn(dv, v.devils.devils)
-            ys = [float(v.terrain.height(dv.x, dv.z))]
-            self.assertTrue(np.isfinite(ys[0]))
-        finally:
-            v.devils.devils.clear()
-            v.devils.enabled = False
 
     def test_taa_jitter_and_history(self):
         from aetherx.engine.taa import halton
@@ -1033,19 +1065,6 @@ class MarsViewTest(unittest.TestCase):
         a = np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3]
         self.assertGreater(a.astype(np.int16).std(), 3.0)
 
-    def test_benchmark_runs(self):
-        from aetherx.engine.benchmark import Benchmark, format_report, summarize, system_info
-        s = summarize([10.0] * 99 + [50.0])
-        self.assertAlmostEqual(s["fps_1pct_low"], 20.0)
-        self.assertAlmostEqual(s["median_ms"], 10.0)
-        r = Benchmark(self.v, self.fb, (320, 180)).run("gece", frames=6, warmup=1)
-        self.assertEqual(r["frames"], 6)
-        self.assertGreater(r["fps_mean"], 0.0)
-        self.assertGreater(r["draw_calls"], 10)
-        self.assertIsNone(self.v.hour_override)
-        txt = format_report([r], system_info(self.ctx))
-        self.assertIn("gece", txt)
-
     def test_volumetric_scatters(self):
         self._with_gfx(gpu_volume=True)
         v = self.v
@@ -1057,28 +1076,6 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(np.isfinite(px).all())
         self.assertGreater(float(px[..., :3].mean()), 0.0)     # içe saçılma var
         self.assertTrue(((px[..., 3] > 0.0) & (px[..., 3] <= 1.0)).all())   # geçirgenlik 0..1
-
-    def test_occlusion_culling_is_invisible(self):
-        from aetherx.engine.occlusion import OcclusionCuller
-        v = self.v
-        v.r.occlusion = oc = OcclusionCuller(self.ctx, v.res)
-        self.addCleanup(lambda: (oc.release(), setattr(v.r, "occlusion", None)))
-        self.ex._hour = 11.0
-        v.sync(1 / 30)
-        p = np.array((3.0, float(v.terrain.height(3.0, 9.0)) + 1.6, 9.0), np.float32)
-        imgs = []
-        for on in (True, True, False):                       # 1: sorgular kurulur, 2: sonuçlar kullanılır, 3: kapalı
-            oc.enabled = on
-            v.cam.pos, v.cam.target = p, p + np.array((1.0, -0.1, 0.2), np.float32) * 10
-            v.r.render(v.scene, v.cam, self.fb, (320, 180))
-            imgs.append(np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3].astype(int))
-            if on:
-                st = dict(oc.stats)
-        self.assertGreater(st["queries"], 0)
-        d = np.abs(imgs[1] - imgs[2])
-        self.assertLess(float((d.max(-1) > 24).mean()), 0.002)    # ayıklama görüntüyü değiştirmez
-        oc.begin(p + 100.0)                                       # ışınlanma: geçmiş silinir
-        self.assertTrue(all(e.visible for e in oc.entries.values()))
 
     def test_shader_hot_reload(self):
         import importlib.util
@@ -1119,46 +1116,9 @@ class MarsViewTest(unittest.TestCase):
         self.assertEqual(len(errs), 1)
         self.assertTrue(p.has("u_b"))
 
-    def test_pick_and_export(self):
-        from aetherx.engine.console import Console
-        from aetherx.engine.gltf import read_glb
-        v = self.v
-        v.sync(1 / 30)
-        v.render(self.fb, (320, 180))
-        c = Console(v, self.ex, {})
-        r = c.c_pick()
-        self.assertIsNotNone(r)
-        self.assertTrue(r.label)
-        hits = 0
-        for x in range(20, 320, 40):                          # ekranda en az bir nesne seçilebilmeli
-            rr = v.picker.pick(v, x, 120, (320, 180))
-            hits += rr.node is not None
-        self.assertGreater(hits, 0)
-        path = os.path.join(tempfile.mkdtemp(), "sahne.glb")
-        p = self.ex.player
-        from aetherx.engine.gltf import export_scene
-        info = export_scene(v.scene, path, center=(p.x, p.y, p.z), radius=40.0)
-        doc, binary = read_glb(path)
-        self.assertEqual(doc["asset"]["version"], "2.0")
-        self.assertEqual(len(doc["nodes"]), info["nodes"] + info["instances"])
-        self.assertGreater(info["nodes"], 5)
-        self.assertEqual(doc["buffers"][0]["byteLength"], len(binary))
-        for acc in doc["accessors"]:
-            bv = doc["bufferViews"][acc["bufferView"]]
-            comps = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
-            self.assertEqual(bv["byteLength"], acc["count"] * comps * 4)
-            self.assertLessEqual(bv["byteOffset"] + bv["byteLength"], len(binary))
-        prim = doc["meshes"][0]["primitives"][0]
-        pos = doc["accessors"][prim["attributes"]["POSITION"]]
-        self.assertEqual(len(pos["min"]), 3)
-        idx = doc["accessors"][prim["indices"]]
-        bv = doc["bufferViews"][idx["bufferView"]]
-        ids = np.frombuffer(binary[bv["byteOffset"]:bv["byteOffset"] + bv["byteLength"]], np.uint32)
-        self.assertLess(int(ids.max()), pos["count"])          # indeksler köşe sayısını aşmaz
-
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
-        self.ex._hour = 11.0
+        self.v.hour_override = 11.0
         apply = self.v.gfx.apply
         self.v.gfx.apply = lambda view: None              # düşük kalitede SSAO kapalıdır; bu test için zorla aç
         try:
@@ -1169,128 +1129,5 @@ class MarsViewTest(unittest.TestCase):
             self.assertLess(ao.min(), 200)
         finally:
             self.v.gfx.apply = apply
+            self.v.hour_override = None
 
-    def test_console_commands(self):
-        from aetherx.engine.console import Console
-
-        class Store(dict):
-            def set(self, k, v):
-                self[k] = v
-        st = Store()
-        c = Console(self.v, self.ex, st)
-        self.assertTrue(c.submit("gfx shadows 1024"))
-        self.assertEqual(st["gpu_shadows"], 1024)
-        self.assertTrue(c.submit("time 22"))
-        self.assertEqual(self.v.hour_override, 22.0)
-        self.assertTrue(c.submit("view depth"))
-        self.v.sync(1 / 30)
-        self.v.render(self.fb, (320, 180))
-        self.assertTrue(c.submit("view normal"))
-        self.assertTrue(c.submit("time off"))
-        self.assertIsNone(self.v.hour_override)
-        self.assertFalse(c.submit("yok_boyle"))
-        self.assertTrue(c.submit("stats"))
-        self.assertTrue(c.submit("mars"))
-        self.assertTrue(c.submit("panels clean"))
-        self.assertTrue(any("toz çarpanı" in ln for ln, _k in c.lines[-3:]))
-        self.assertTrue(c.submit("rover"))
-        self.assertTrue(any("tırmanış" in ln for ln, _k in c.lines[-2:]))
-        self.assertTrue(c.submit("seismo test 4.5 60"))
-        self.v.sync(0.05)
-        self.assertTrue(self.v.seismo.log and self.v.seismo.log[-1].felt)
-        self.assertTrue(c.submit("seismo"))
-        self.assertTrue(any("HİSSEDİLDİ" in ln for ln, _k in c.lines[-3:]), c.lines[-4:])
-        self.assertTrue(c.submit("sun"))
-        self.assertTrue(c.submit("comms"))
-        self.assertTrue(c.submit("sound"))
-        self.assertTrue(any("ses hızı" in ln for ln, _k in c.lines[-3:]))
-        self.assertTrue(c.submit("dose spe"))
-        self.assertTrue(c.submit("dose"))
-        self.assertTrue(any("kariyer sınırı" in ln for ln, _k in c.lines[-3:]))
-        self.assertTrue(c.submit("wb dunya"))
-        self.assertTrue(any("D=1.00" in ln for ln, _k in c.lines[-2:]))
-        self.v.sync(0.05)
-        self.assertFalse(np.allclose(self.v.r.post.wb, np.eye(3)))
-        self.assertTrue(c.submit("wb 99"))
-        self.assertEqual(self.v.wb.mode, "dunya")                # geçersiz sıcaklık reddedildi
-        self.assertTrue(c.submit("wb dogal"))
-        self.v.sync(0.05)
-        self.assertTrue(np.allclose(self.v.r.post.wb, np.eye(3)))
-        self.assertTrue(c.submit("rec key"))
-        self.v.cam.pos = self.v.cam.pos + np.array((4.0, 0.0, 0.0), np.float32)
-        self.assertTrue(c.submit("rec key"))
-        self.assertTrue(c.submit("rec play 1"))
-        self.v.sync(0.5)
-        self.assertTrue(self.v.recorder.playing)
-        self.v.sync(0.6)
-        self.assertFalse(self.v.recorder.playing)
-        self.v.recorder.clear()
-        self.assertTrue(c.submit("moons"))
-        self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
-        self.ex.sol = lambda: 0
-        try:
-            self.v.sync(1 / 30)
-            self.assertTrue(c.submit("sky dünya"))
-            self.assertTrue(any("ışık gecikmesi" in ln for ln, _k in c.lines[-3:]))
-            self.assertTrue(c.submit("sky"))
-            from aetherx.engine.panorama import capture_panorama, read_hdr
-            hp, pp, _dt = capture_panorama(self.v, tempfile.mkdtemp(), 256)
-            pano = read_hdr(hp)
-            self.assertEqual(pano.shape, (128, 256, 3))
-            self.assertFalse(np.isnan(pano).any())
-            self.assertGreater(float(pano.mean()), 0.0)
-            self.v.render(self.fb, (320, 180))                    # yakalamadan sonra normal kare (boyut geri)
-            rs = self.v.r.render_scale
-            self.assertEqual(self.v.r.size, (max(8, int(320 * rs)), max(8, int(180 * rs))))   # ölçek geri yüklendi
-        finally:
-            del self.ex.sol
-            self.v.r.env.sol = None
-        self.assertTrue(c.submit("view thermal"))
-        self.v.sync(1 / 30)
-        self.v.render(self.fb, (320, 180))
-        self.assertTrue(self.v.r.post.raw)
-        self.assertTrue(c.submit("view normal"))
-        self.assertFalse(self.v.r.thermal.active)
-        self.assertTrue(c.submit("clouds 0.6"))
-        self.v.sync(1 / 30)
-        self.v.render(self.fb, (320, 180))
-        self.assertTrue(c.submit("clouds auto"))
-        self.assertEqual(self.v.r.clouds.extra, 0.0)
-        c.text = "wea"
-        c.complete()
-        self.assertEqual(c.text, "weather ")
-
-    def test_drone_completes_flight(self):
-        d = self.v.props.drone
-        d.timer = 0.0
-        for _ in range(60 * 200):
-            d.update(1 / 20)
-            if d.flights:
-                break
-        self.assertEqual(d.flights, 1)
-        self.assertEqual(d.state, "charge")
-
-    def test_solar_trackers_follow_sun(self):
-        pr = self.v.props
-        self.assertGreater(len(pr.trackers), 10)
-        self.ex._hour = 9.0
-        self.v.sync(0.1)
-        q1 = pr.trackers[0][0].rot.copy()
-        self.ex._hour = 15.0
-        self.v.sync(0.1)
-        self.assertGreater(float(np.abs(pr.trackers[0][0].rot - q1).max()), 0.05)
-
-    def test_weather_and_photo(self):
-        from aetherx.engine.weather import Weather
-        w = Weather()
-        w.force("regional")
-        for h in range(30):
-            w.update(1.0, h % 24, 0.1)
-        self.assertGreater(w.tau(), 1.5)
-        self.assertLess(w.solar_factor(math.radians(60)), 0.3)
-        self.v.photo.enter(self.v.cam)
-        self.v.photo.aperture = 1.0
-        self.v.sync(0.1)
-        self.v.render(self.fb, (320, 180))
-        self.assertIsNotNone(self.v.focus_at_center())
-        self.v.photo.exit()

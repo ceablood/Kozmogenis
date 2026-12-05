@@ -186,8 +186,6 @@ class SettingsScene(Scene):
                     SET.get("gpu_target"), lambda v: (SET.set("gpu_target", v), self.changed()), 104)
         self.slider("Parçacık yoğunluğu (GPU)", "Toz izi, egzoz, kıvılcım, fırtına perdesi.", float(SET.get("gpu_particles")),
                     lambda v: self.sset("gpu_particles", round(v, 2)), 0.25, 2.0, lambda v: f"×{v:.2f}")
-        self.toggle("Yapı iç mekânları", "Bir yapının paneli açıkken içini 3B göster.", SET.get("gpu_interiors"),
-                    lambda v: (SET.set("gpu_interiors", v), self.changed()))
         self.toggle("Göz uyumu (oto pozlama)", "Karanlık/aydınlık geçişlerde pozlama yavaşça uyum sağlar.",
                     SET.get("gpu_autoexp"), lambda v: (SET.set("gpu_autoexp", v), self.changed()))
         self.toggle("Mercek parlaması", "Güneşe bakarken kamera merceği yansımaları ve kırınım yıldızı.",

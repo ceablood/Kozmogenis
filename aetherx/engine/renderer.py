@@ -94,7 +94,7 @@ class Renderer:
         self.view_dist = VIEW_DIST.get(quality, 300.0)
         self.render_scale = RENDER_SCALE.get(quality, 1.0)
         self.extras = []                     # arazi, parçacıklar…
-        self.spots = []                      # spot ışıklar (her kare MarsView doldurur)
+        self.spots = []                      # spot ışıklar (görünüm her kare doldurabilir)
         self.wireframe = False               # konsol: tel kafes (yalnız sahne geçişi)
         self.prof = None                     # Profiler: açıkken geçişler CPU/GPU zamanlanır
         self.lights = []
@@ -148,6 +148,7 @@ class Renderer:
             "u_day": float(env.day), "u_dust": float(env.dust),
             "u_deposit": float(getattr(env, "deposit", 0.0)), "u_near_far": (cam.near, cam.far),
             "u_resolution": (float(self.size[0]), float(self.size[1])), "u_thermal": 0.0,
+            "u_atmo": tuple(float(x) for x in getattr(env, "atmo", (1.0, 1.0, 1.0, 1.0))),
         }
         if self.thermal.active:
             tau = 0.45 + max(0.0, env.dust - 0.1) * 5.5          # hava modülünün toz→τ eşlemesiyle uyumlu
@@ -309,7 +310,7 @@ class Renderer:
             occ.issue(candidates, self._frame["u_view_proj"], cam.pos, self.fbo)
         if indoor is None:
             self.sky.draw(self, env)
-            if not thermal:
+            if not thermal and getattr(env, "atmo", (1, 1, 1, 1.0))[3] > 0.0:   # havasız gökte bulut yok
                 self.clouds.draw(self, env)
         # saydamlar
         if transparent:
