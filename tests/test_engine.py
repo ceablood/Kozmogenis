@@ -249,6 +249,48 @@ class FakeExplore:
         return self._hour
 
 
+class Mars24Test(unittest.TestCase):
+    """NASA GISS Mars24 'worked example' (2000-01-06 00:00 UTC) ve güneş geometrisi."""
+
+    def test_giss_example(self):
+        from datetime import datetime, timezone
+        from aetherx.engine import mars24 as m
+        jd = m.julian_date(datetime(2000, 1, 6, tzinfo=timezone.utc))
+        self.assertAlmostEqual(jd, 2451549.5, places=6)
+        dtj = m.dt_j2000(jd)
+        self.assertAlmostEqual(dtj, 4.50074287, places=5)
+        M_, _a, eoc, ls = m.orbit(dtj)
+        self.assertAlmostEqual(ls, 277.18758, places=3)
+        self.assertAlmostEqual(m.eot_deg(ls, eoc), -5.18774, places=3)
+        self.assertAlmostEqual(m.msd_from_dtj(dtj), 44795.99977, places=3)
+        self.assertAlmostEqual(m.helio_distance(M_), 1.39351, places=4)
+        self.assertAlmostEqual(m.declination(ls), -25.2282, places=2)
+
+    def test_sun_geometry(self):
+        from aetherx.engine.mars24 import MarsClock
+        c = MarsClock()
+        for sol in (0, 150, 330, 500):
+            c.at(sol, 12.0)
+            alt, az = c.sun(12.0)
+            self.assertAlmostEqual(alt, 90.0 - abs(c.lat - c.dec), delta=0.01)
+            self.assertAlmostEqual(az, 180.0 if c.dec < c.lat else 0.0, delta=0.5)
+            x, y, z = c.sun_vector(9.0)                 # sabah: güneş doğuda (+X)
+            self.assertGreater(x, 0.0)
+            self.assertTrue(490 < c.irradiance() < 720)
+        # bir Mars yılında (668,6 sol) Ls bir tur döner
+        a = c.at(10, 12.0).ls
+        b = c.at(10 + 669, 12.0).ls
+        self.assertLess(abs(((b - a + 180) % 360) - 180), 1.0)
+
+    def test_weather_season(self):
+        from aetherx.engine.weather import Weather
+        def storms(season):
+            w = Weather(seed=3)
+            w.season = season
+            return sum(w._pick() in ("regional", "global") for _ in range(4000))
+        self.assertGreater(storms(1.0), storms(0.0) * 2)
+
+
 class MarsViewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

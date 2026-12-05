@@ -44,6 +44,7 @@ class Weather:
         self.gust = 0.0
         self.frost = 0.0
         self.forced = None
+        self.season = 0.5                   # Mars24 toz mevsimi çarpanı (0 kuzey yazı .. 1 günberi, Ls≈250°)
 
     # ------------------------------------------------------------ yardımcılar
     def tau(self):
@@ -76,12 +77,16 @@ class Weather:
 
     # ------------------------------------------------------------ durum makinesi
     def _pick(self):
-        r = self.rng.random()
+        # Fırtına ağırlıkları mevsime göre: Mars'ta bölgesel/küresel fırtınaların çoğu Ls 180–360 arasında
+        # (MGS/MRO gözlemleri; Kass vd. 2016). season=0,5 eski sabit dağılımı verir (çarpan 1).
+        k = 0.4 + 1.2 * max(0.0, min(1.0, self.season))
+        w = {n: v[3] * (k if n in ("regional", "global") else 1.0) for n, v in STATES.items()}
+        r = self.rng.random() * sum(w.values())
         acc = 0.0
-        for k, v in STATES.items():
-            acc += v[3]
+        for n, wt in w.items():
+            acc += wt
             if r <= acc:
-                return k
+                return n
         return "clear"
 
     def _enter(self, state):

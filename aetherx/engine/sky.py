@@ -33,18 +33,27 @@ class Environment:
         self.deimos = M.vec3(0, 1, 0)
         self.time = 0.0
         self.exposure = 1.0
-
+        self.sol = None                      # oyun solu verilirse güneş Mars24 ile hesaplanır
+        from .mars24 import MarsClock
+        self.clock = MarsClock()
+        self.irradiance = 590.0
     def update(self, hour, dust=None, dt=0.0):
         self.hour = hour % 24.0
         self.time += dt
         if dust is not None:
             self.dust = dust
-        s = M.sun_direction(self.hour, 18.0, 0.0)
+        if self.sol is not None:              # Mars24: gerçek mevsim (Ls), güneş-altı enlemi, Güneş uzaklığı
+            c = self.clock.at(self.sol, self.hour)
+            s = M.normalize(np.array(c.sun_vector(self.hour), F32))
+            self.irradiance = c.irradiance()
+        else:
+            s = M.sun_direction(self.hour, 18.0, 0.0)
+            self.irradiance = 590.0
         self.sun_dir = s
         elev = float(s[1])
         self.day = M.smoothstep(-0.12, 0.18, elev)
         warm = M.smoothstep(0.35, 0.0, abs(elev))                   # alçak güneş: daha uzun yol, daha sıcak
-        base = 3.4 * SOLAR_RATIO / 0.4335                           # ~3,4 birim öğle (pozlamayla dengeli)
+        base = 3.4 * (self.irradiance / 590.0)                      # ~3,4 birim öğle; günberide ~%21 fazla
         trans = math.exp(-(0.35 + 1.6 * self.dust) / max(0.05, elev + 0.08))   # atmosfer geçirgenliği (yol uzunluğu)
         col = np.array((1.0, 0.92 - 0.18 * warm, 0.82 - 0.32 * warm), F32)
         self.sun_color = col * base * trans * M.smoothstep(-0.05, 0.08, elev)

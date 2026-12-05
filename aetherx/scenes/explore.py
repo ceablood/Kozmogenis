@@ -43,6 +43,7 @@ class _WeatherTick:
     def __init__(self, scene):
         self.sc = scene
         self.last = None
+        self.clock = None
 
     def update(self, dt):
         sc = self.sc
@@ -52,6 +53,14 @@ class _WeatherTick:
             return
         dh = 0.0 if self.last is None else max(0.0, (m - self.last) / 60.0)
         self.last = m
+        if dh > 0:                                     # Mars24 toz mevsimi (Ls) fırtına olasılığını ağırlıklandırır
+            try:
+                if self.clock is None:
+                    from ..engine.mars24 import MarsClock
+                    self.clock = MarsClock()
+                sc.weather.season = self.clock.at(sc.sol(), 12.0).dust_season()
+            except Exception:
+                pass
         sc.weather.update(dh, sc.hour(), dt)
 
 

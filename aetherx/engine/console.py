@@ -22,6 +22,7 @@ Komutlar:
   cache [clear]         disk önbelleği durumu / temizle
   lights                bu karedeki yerel ışıklar
   shot                  ekran görüntüsünü kaydet
+  mars                  Mars24: Ls, mevsim, güneş-altı enlemi, ışınım, güneşin yeri
   clear                 konsolu temizle
 """
 import math
@@ -63,7 +64,7 @@ class Console:
         self.scroll = 0
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
-                     "tp", "cache", "lights", "shot", "clear"):
+                     "tp", "cache", "lights", "shot", "mars", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -220,6 +221,18 @@ class Console:
         x = float(h.replace(",", ".")) % 24.0
         v.hour_override = x
         self.out(f"gök saati {x:.2f}'e sabitlendi (oyun saati değişmedi)")
+
+    def c_mars(self):
+        """Mars24: Ls, mevsim, güneş-altı enlemi, uzaklık, ışınım, güneşin yeri (oyun solu ve saati için)."""
+        v = self._need_view()
+        env = v.r.env
+        c = env.clock
+        sol = env.sol if env.sol is not None else 0
+        c.at(sol, env.hour)
+        alt, az = c.sun(env.hour)
+        self.out(f"sol {sol} · LTST {env.hour:05.2f} · {c.season()}")
+        self.out(f"δs {c.dec:+.2f}° · r {c.r_au:.3f} AB · ışınım {c.irradiance():.0f} W/m² · EOT {c.eot * 4:+.1f} dk")
+        self.out(f"güneş: yükseklik {alt:+.1f}° · azimut {az:.1f}° · toz mevsimi {c.dust_season():.2f}")
 
     def c_weather(self, state=None):
         wt = getattr(self.ex, "weather", None)

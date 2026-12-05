@@ -185,6 +185,7 @@ class MarsView:
     def sync(self, dt):
         ex, w = self.ex, self.world
         hour = ex.hour() if self.hour_override is None else self.hour_override
+        self.r.env.sol = ex.sol() if hasattr(ex, "sol") else None
         self.r.env.update(hour, getattr(ex, "dust_level", 0.12), dt)
         # kamera: fotoğraf kipi > tanıtım uçuşu > oyunun kamera düzeneği (çarpışma ve zemin denetimi orada)
         if self.photo.active:
