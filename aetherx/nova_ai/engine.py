@@ -66,6 +66,8 @@ INTENT_WORDS = {
     "joke": ("saka", "fikra", "joke", "funny", "komik", "guldur"),
     "depot": ("depo", "depom", "depot", "my depot", "envanter", "inventory", "madenlerim", "storage", "neyim var", "stok", "my minerals"),
     "fuel_now": ("yakitim", "yakit durumu", "ne kadar yakit", "fuel level", "my fuel", "fuel status", "yakit kaldi"),
+    "space_now": ("uydularim", "uydularım", "uzay programi", "uzay programı", "sondalarim", "sondalarım", "teleskoplarim",
+                  "teleskoplarım", "my satellites", "space program", "my probes", "my telescopes"),
     "crew_now": ("ekibim", "murettebatim", "astronotlarim", "my crew", "crew status", "kim hasta", "who is sick", "ekip durumu"),
     "research_next": ("ne arastirayim", "hangi arastirma", "what to research", "research next", "arastirma oner",
                       "sonraki arastirma", "which research", "arastirma durumu", "research status"),
@@ -147,6 +149,8 @@ INTENT_WORDS_ML = {
     "joke": ("witz", "erzahl einen witz", "blague", "raconte une blague", "chiste", "cuentame un chiste", "шутк", "анекдот"),
     "depot": ("mein depot", "lager", "lagerbestand", "mon depot", "stock", "mi deposito", "almacen", "склад", "запасы"),
     "fuel_now": ("treibstoff", "mein treibstoff", "carburant", "mon carburant", "combustible", "mi combustible", "топливо"),
+    "space_now": ("meine satelliten", "raumfahrtprogramm", "mes satellites", "programme spatial", "mis satelites",
+                  "programa espacial", "мои спутники", "космическая программа"),
     "crew_now": ("meine crew", "besatzung", "mon equipage", "equipage", "mi tripulacion", "tripulacion", "мой экипаж", "экипаж"),
     "research_next": ("was soll ich erforschen", "forschung", "que rechercher", "recherche", "que investigo", "investigacion",
                       "что исследовать", "исследовани"),
@@ -206,7 +210,7 @@ def get_net():
 
 
 GAME_INTENTS = {"advice", "suggest", "forecast", "best_time", "status", "colonies", "money_now", "score_now", "game_time",
-                "depot", "fuel_now", "crew_now", "research_next", "design_check"}
+                "depot", "fuel_now", "crew_now", "space_now", "research_next", "design_check"}
 
 JOKES = [("Astronotlar neden asla çay içmez? Çünkü bardaklar yörüngeye girer.", "Why don't astronauts drink tea? The cups keep going into orbit."),
          ("Bir atom diğerine: 'Bir elektronumu kaybettim!' — 'Emin misin?' — 'Evet, pozitifim.'",
@@ -923,6 +927,8 @@ class NovaAI:
             return GS.fuel(self, g)
         if intent == "crew_now":
             return GS.crew(self, g)
+        if intent == "space_now":
+            return GS.space(self, g)
         if intent == "research_next":
             return GS.research_next(self, g)
         if intent == "design_check":

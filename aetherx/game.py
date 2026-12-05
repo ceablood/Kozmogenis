@@ -15,6 +15,7 @@ import time
 
 from . import data as D
 from . import colony_life as CL
+from . import spaceprog as SP
 from .config import (AUTOSAVE_SEC, GAME_MIN_PER_SEC, MARKET_FUEL_PRICE, MIN_PER_DAY,
                      MIN_PER_HOUR, RENAME_COST, REPAIR_KIT_PRICE, SAVE_DIR, SAVE_FILE,
                      SAVE_VERSION, START_MONEY, START_RP, STARDUST_TO_RP)
@@ -65,6 +66,7 @@ def new_state(name="AETHER", color=(62, 230, 255)):
         "event": {"pending": None, "next_min": 8 * 60 + 18 * 60, "seen": []},
         "diplomacy": {p["key"]: {"relation": p["relation"], "pact": False} for p in D.PARTNERS},
         "pads": [None, None, None],
+        "space": {"assets": [], "seq": 0, "acc": [0.0, 0.0]},   # Uzay Programı (spaceprog.py)
         "history": [],
         "log": [],
         "last_design": None,
@@ -315,6 +317,17 @@ class Game:
 
     def _hourly(self):
         self._tick_colonies()
+        SP.tick(self)
+
+    # ------------------------------------------------------------- Uzay Programı
+    def space_plan(self, kind, dest=None, launcher=None):
+        return SP.plan(self, kind, dest, launcher)
+
+    def space_launch(self, kind, dest=None, launcher=None):
+        ok, why = SP.launch(self, kind, dest, launcher)
+        if ok and not why:
+            self.s["stats"]["launches"] += 1
+        return ok, why
 
     def _daily(self):
         a = self.s["agency"]
