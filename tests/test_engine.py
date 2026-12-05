@@ -651,6 +651,50 @@ class RecorderTest(unittest.TestCase):
         np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
 
 
+class CommsTest(unittest.TestCase):
+    def test_real_geometry(self):
+        import datetime as D
+        from aetherx.engine import comms as C
+
+        def dtj(y, m, d):
+            return (D.datetime(y, m, d, 12) - D.datetime(2000, 1, 1, 12)).days
+
+        t = dtj(2020, 10, 6) / 36525.0                       # en yakın geçiş: 62,07 milyon km = 0,415 AB
+        self.assertAlmostEqual(C.earth_mars_au(t), 0.415, delta=0.003)
+        self.assertAlmostEqual(C.light_time_s(C.earth_mars_au(t)) / 60.0, 3.45, delta=0.05)
+        nc = C.next_conjunction(dtj(2023, 6, 1))               # NASA komut moratoryumu: 11–25 Kasım 2023
+        self.assertTrue(dtj(2023, 11, 9) <= nc[0] <= dtj(2023, 11, 14))
+        self.assertTrue(dtj(2023, 11, 23) <= nc[1] <= dtj(2023, 11, 27))
+        self.assertLess(nc[2], 0.5)
+        self.assertGreater(C.light_time_s(C.earth_mars_au(dtj(2023, 11, 18) / 36525.0)) / 60.0, 20.0)
+
+    def test_window_events(self):
+        from aetherx.engine.astro import MarsSky
+        from aetherx.engine.mars24 import MarsClock
+        from aetherx.engine.comms import Comms, MIN_ELEV
+        ck = MarsClock()
+        sky = MarsSky(ck.lat)
+        cm = Comms()
+        got = []
+        cm.on_window = got.append
+        alts = []
+        for i in range(0, 24 * 4 * 2):                      # iki sol, 15 dk adım
+            h = i * 0.25
+            sol, l = 10 + int(h // 24), h % 24
+            ck.at(sol, l)
+            sky.update(ck, l)
+            cm.update(ck, sky)
+            alts.append(cm.earth_alt)
+        self.assertGreater(max(alts), MIN_ELEV)                # Dünya her sol doğar (kavuşum dışı)
+        self.assertLess(min(alts), 0.0)
+        self.assertIn(True, got)
+        self.assertIn(False, got)
+        ck.at(10, 0.0)
+        sky.update(ck, 0.0)
+        nw = cm.next_window(ck, 10, 0.0, MarsSky, ck.lat)
+        self.assertIsNotNone(nw)
+
+
 class AcousticsTest(unittest.TestCase):
     def test_speed_delay_and_retarded_time(self):
         from aetherx.engine import acoustics as A
@@ -1132,6 +1176,7 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(self.v.seismo.log and self.v.seismo.log[-1].felt)
         self.assertTrue(c.submit("seismo"))
         self.assertTrue(any("HİSSEDİLDİ" in ln for ln, _k in c.lines[-3:]), c.lines[-4:])
+        self.assertTrue(c.submit("comms"))
         self.assertTrue(c.submit("sound"))
         self.assertTrue(any("ses hızı" in ln for ln, _k in c.lines[-3:]))
         self.assertTrue(c.submit("dose spe"))

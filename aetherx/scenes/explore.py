@@ -178,6 +178,7 @@ class ExploreScene(Scene):
             ("sky.devil", events.on("sky.devil", self._on_devil)),
             ("seismic.quake", events.on("seismic.quake", self._on_quake)),
             ("radiation.spe", events.on("radiation.spe", self._on_spe)),
+            ("comms.blackout", events.on("comms.blackout", self._on_blackout)),
         ]
         from ..mars.rover import Rover
         from ..mars.ascent import Ascent
@@ -221,6 +222,14 @@ class ExploreScene(Scene):
         """Koloniye yakın geçen toz şeytanı (devils.py; Perseverance Jezero'da öğle saatlerinde sık gözledi)."""
         txt = tr("Toz şeytanı yaklaşık {0} m ötede geçiyor (yükseklik ~{1} m).").format(ev["dist"], ev["height"])
         self.app.toast(txt, "orange", "warning")
+
+    def _on_blackout(self, ev):
+        """Güneş kavuşumu (comms.py): Güneş–Dünya–Mars açısı 2°'nin altında, Dünya'yla bağlantı kesilir."""
+        if ev["on"]:
+            txt = tr("Güneş kavuşumu başladı: Güneş, Dünya ile Mars arasına girdi. Dünya'yla bağlantı yaklaşık iki hafta kesik.")
+        else:
+            txt = tr("Güneş kavuşumu bitti: Dünya ile bağlantı yeniden kuruldu.")
+        self.app.toast(txt, "gold", "global")
 
     def _on_spe(self, ev):
         """Güneş parçacık olayı (radiation.py; Curiosity RAD ölçümlerine dayalı). Habitat dozu ~5 kat azaltır."""

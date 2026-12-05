@@ -33,6 +33,7 @@ Komutlar:
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
   wb [dogal|dunya|goz|K]  beyaz dengesi: doğal (Mars ışığı), dunya (D65'e tam Bradford uyarlaması), goz (CIECAM02
                         kısmi uyarlama), K = elle renk sıcaklığı; argümansız: sahne ışığının renk sıcaklığı
+  comms                 Dünya bağlantısı: ışık gecikmesi, DTE penceresi, sonraki pencere, sonraki güneş kavuşumu
   sound [K]             Mars akustiği: ses hızı (sıcaklığa göre), gecikme, empedans farkı; bekleyen gecikmeli sesler
   dose [spe]            radyasyon dozimetresi (Curiosity RAD temelli): GCR oranı, güneş olayı, birikim, kariyer sınırı
   seismo [test M km]    sismometre: son marsquake'ler (Mw, kaynak, S−P, yer hızı); test = elle olay (anında)
@@ -82,7 +83,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "sound", "clear"):
+                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "sound", "comms", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -364,6 +365,26 @@ class Console:
                 return self.err(str(ex))
             v.wb.update(v.r.env, 1.0)
         self.out(v.wb.describe(v.r.env), "info")
+
+    def c_comms(self):
+        from .astro import MarsSky
+        from .comms import next_conjunction
+        v = self._need_view()
+        env = v.r.env
+        if env.sol is None or not env.astro_on:
+            return self.err("Mars saati yok (sol bilinmiyor)")
+        cm = v.comms
+        cm.update(env.clock, env.astro)
+        self.out(cm.describe(), "info")
+        if not cm.window:
+            nw = cm.next_window(env.clock, env.sol, env.hour, MarsSky, env.astro.lat)
+            self.out(f"sonraki DTE penceresi: sol {nw[0]} saat {nw[1]:05.2f}" if nw else "48 saat içinde pencere yok",
+                     "info")
+        nc = next_conjunction(env.clock.dtj)
+        if nc:
+            sols = (nc[0] - env.clock.dtj) / 1.0275
+            self.out(f"sonraki güneş kavuşumu kesintisi: ~{max(0.0, sols):.0f} sol sonra, {(nc[1] - nc[0]):.0f} gün "
+                     f"(en küçük açı {nc[2]:.1f}°)", "info")
 
     def c_sound(self, T=None):
         from . import acoustics as A

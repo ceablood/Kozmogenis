@@ -100,6 +100,10 @@ class MarsView:
         from .radiation import Dosimetry
         self.dosimetry = Dosimetry()
         self.dosimetry.on_spe = lambda mgy: events.emit("radiation.spe", mgy=round(mgy, 3))
+        from .comms import Comms
+        self.comms = Comms()
+        self.comms.on_window = lambda op: events.emit("comms.window", open=op, delay=round(self.comms.delay))
+        self.comms.on_blackout = lambda on: events.emit("comms.blackout", on=on)
         from .seismic import Seismometer
         self.seismo = Seismometer()
         self.seismo.on_quake = lambda q: events.emit("seismic.quake", mag=round(q.mag, 1), dist=round(q.dist),
@@ -402,6 +406,8 @@ class MarsView:
             for nid in self.npcs:
                 people[f"npc{nid}"] = NPC_INDOOR
             self.dosimetry.update(gh, people)
+        if self.r.env.sol is not None and self.r.env.astro_on:  # Dünya bağlantısı (comms.py)
+            self.comms.update(self.r.env.clock, self.r.env.astro)
         sol_now = self.r.env.sol                               # marsquake (seismic.py): S dalgası varınca
         self.seismo.update(dt, gh if sol_now is not None else 0.0, sol_now or 0, hour_now)
         if self.seismo.shake > 0.0:
