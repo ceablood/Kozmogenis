@@ -41,7 +41,8 @@ MIN_DIST, MAX_DIST = 7.0, 30.0
 
 # bina ayak izi (genişlik x derinlik, hücre)
 FOOT = {"house": (2, 2), "mine": (2, 2), "hut": (2, 2), "gym": (3, 2), "hospital": (3, 2), "school": (3, 2),
-        "park": (3, 3)}
+        "park": (3, 3), "solar": (2, 2), "battery": (2, 1), "oxygen": (2, 2), "icedrill": (2, 2), "greenhouse": (3, 2),
+        "reactor": (2, 2), "shield": (3, 1)}
 
 PALETTE = {  # zemin, zemin2, sis, gök ortamı, yer ortamı
     "moon": ((132, 130, 126), (98, 96, 94), (12, 12, 18), (70, 74, 90), (40, 38, 36)),
@@ -265,6 +266,55 @@ def building_mesh(key, cx, cz, y, w, d, planet, seed=0):
         m.box(cx, cz + d * 0.3, yb + 0.06, 0.6, 0.15, 0.14, (140, 100, 60))
         lights.append((cx + w * 0.4, yb + 0.7, cz + d * 0.4, (255, 220, 150)))
         m.cyl(cx + w * 0.4, cz + d * 0.4, yb, 0.03, 0.7, (60, 60, 70), seg=4, cap=False)       # fener direği
+    elif key == "solar":             # eğik güneş paneli dizisi (4 panel, ayaklı)
+        for i in (-1, 1):
+            for j in (-1, 1):
+                px, pz = cx + i * w * 0.22, cz + j * d * 0.22
+                m.cyl(px, pz, yb, 0.03, 0.35, (120, 124, 132), seg=4, cap=False)
+                m.panel([_v(px - w * 0.2, yb + 0.25, pz + d * 0.17), _v(px + w * 0.2, yb + 0.25, pz + d * 0.17),
+                         _v(px + w * 0.2, yb + 0.5, pz - d * 0.17), _v(px - w * 0.2, yb + 0.5, pz - d * 0.17)],
+                        (30, 50, 110), emit=0.15)
+    elif key == "battery":           # konteyner tipi batarya + gösterge ışığı
+        m.box(cx, cz, yb, w * 0.85, d * 0.7, 0.55, (90, 110, 96), side_col=(70, 90, 78))
+        m.panel([_v(cx - 0.1, yb + 0.35, cz + d * 0.35 + 0.01), _v(cx + 0.1, yb + 0.35, cz + d * 0.35 + 0.01),
+                 _v(cx + 0.1, yb + 0.45, cz + d * 0.35 + 0.01), _v(cx - 0.1, yb + 0.45, cz + d * 0.35 + 0.01)],
+                (90, 255, 140), emit=1.0)
+        lights.append((cx, yb + 0.5, cz + d * 0.4, (90, 255, 140)))
+    elif key == "oxygen":            # MOXIE tipi üretici: gövde + iki silindir tank
+        m.box(cx - w * 0.15, cz, yb, w * 0.45, d * 0.6, 0.6, wall, side_col=(196, 200, 208))
+        for i in (-1, 1):
+            m.cyl(cx + w * 0.25, cz + i * d * 0.2, yb, 0.18, 0.75, (180, 220, 240), seg=8)
+        m.cyl(cx - w * 0.15, cz, yb + 0.6, 0.05, 0.4, (150, 150, 160), seg=5)
+        lights.append((cx, yb + 0.6, cz, (140, 220, 255)))
+    elif key == "icedrill":          # sondaj kulesi + su tankı
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                m.box(cx + sx * 0.25, cz + sz * 0.25, yb, 0.06, 0.06, 1.5, (110, 112, 120))
+        m.cone(cx, cz, yb + 1.5, 0.3, 0.3, (200, 140, 60))
+        m.cyl(cx, cz, yb, 0.05, 1.4, (80, 80, 86), seg=5, cap=False)
+        m.cyl(cx + w * 0.32, cz - d * 0.25, yb, 0.22, 0.45, (90, 150, 220), seg=8)
+        lights.append((cx, yb + 1.6, cz, (255, 190, 90)))
+    elif key == "greenhouse":        # cam tonozlu sera, içinde bitki sıraları
+        for i in range(3):
+            m.box(cx - w * 0.3 + i * w * 0.3, cz, yb, w * 0.2, d * 0.7, 0.12, (60, 150, 70), side_col=(50, 110, 56))
+        m.gable(cx, cz, yb + 0.5, w * 0.9, d * 0.8, 0.45, (170, 230, 210))
+        m.box(cx, cz, yb, w * 0.9, d * 0.8, 0.5, (190, 235, 220), top=False)
+        lights.append((cx, yb + 0.7, cz, (255, 120, 220)))
+    elif key == "reactor":           # gömülü fisyon reaktörü + radyatör kanatları
+        m.cyl(cx, cz, yb, 0.38, 0.5, (150, 150, 158), seg=10)
+        m.dome(cx, cz, yb + 0.5, 0.38, (176, 176, 184), seg=10, rings=2)
+        for i in range(4):
+            a_ = i * math.pi / 2
+            ex, ez = cx + math.cos(a_) * 0.62, cz + math.sin(a_) * 0.62
+            m.panel([_v(ex - math.sin(a_) * 0.3, yb + 0.15, ez + math.cos(a_) * 0.3),
+                     _v(ex + math.sin(a_) * 0.3, yb + 0.15, ez - math.cos(a_) * 0.3),
+                     _v(ex + math.sin(a_) * 0.3, yb + 1.1, ez - math.cos(a_) * 0.3),
+                     _v(ex - math.sin(a_) * 0.3, yb + 1.1, ez + math.cos(a_) * 0.3)], (60, 64, 72))
+        lights.append((cx, yb + 0.9, cz, (255, 220, 120)))
+    elif key == "shield":            # regolit seti (kum torbası duvarı)
+        for i in range(5):
+            m.box(cx - w * 0.4 + i * w * 0.2, cz, yb, w * 0.19, d * 0.7, 0.6 + 0.1 * (i % 2), (150, 120, 92),
+                  side_col=(126, 100, 76))
     # çevre eşyaları: varil, sandık, fener
     for _ in range(2):
         side = r.choice((-1, 1))

@@ -14,6 +14,7 @@ import random
 import time
 
 from . import data as D
+from . import colony_life as CL
 from .config import (AUTOSAVE_SEC, GAME_MIN_PER_SEC, MARKET_FUEL_PRICE, MIN_PER_DAY,
                      MIN_PER_HOUR, RENAME_COST, REPAIR_KIT_PRICE, SAVE_DIR, SAVE_FILE,
                      SAVE_VERSION, START_MONEY, START_RP, STARDUST_TO_RP)
@@ -192,13 +193,15 @@ class Game:
             if c:
                 c.setdefault("buildings", {})
                 for b in D.COLONY_BUILDINGS:
-                    c["buildings"].setdefault(b["key"], 0)
+                    c["buildings"].setdefault(b["key"], CL.START.get(b["key"], 0))
                 c.setdefault("storage", 0.0)
                 c.setdefault("food", 60.0)
                 c.setdefault("happy_buff", 0.0)
                 c.setdefault("level", 1)
                 c.setdefault("pop", 6.0)
                 c.setdefault("happiness", 65.0)
+                c.setdefault("planet", p)
+                CL.ensure(c)
         for c in s["crew"]:
             c.setdefault("rank", 1)
             c.setdefault("streak", 0)
@@ -796,9 +799,11 @@ class Game:
             return False, f"{cost} Para gerekli"
         self.s["colonies"][planet] = {
             "planet": planet, "founded": self.day, "level": 1, "pop": 6.0, "happiness": 70.0,
-            "buildings": {b["key"]: (1 if b["key"] in ("house", "mine", "hut") else 0) for b in D.COLONY_BUILDINGS},
+            "buildings": {b["key"]: (1 if b["key"] in ("house", "mine", "hut") else CL.START.get(b["key"], 0))
+                          for b in D.COLONY_BUILDINGS},
             "storage": 0.0, "food": 60.0, "happy_buff": 0.0,
         }
+        CL.ensure(self.s["colonies"][planet])
         pname = D.PLANET[planet]["name"]
         self.add_xp(300)
         self.log(f"{pname} kolonisi kuruldu! Bayrakta {self.name} yazıyor.", "good")
@@ -825,13 +830,14 @@ class Game:
             t -= 25
         if self.s["trade"] and c["planet"] == "mars" and self.colony("moon"):
             t += 5
+        t += CL.happiness_mod(CL.ensure(c), c.get("_power", 1.0))
         return _clamp(t, 5, 100)
 
     def colony_work_factor(self, c):
         h = c["happiness"]
         if h < 25:
             return 0.0
-        return 0.5 + h / 100.0
+        return (0.5 + h / 100.0) * CL.work_mod(CL.ensure(c), c.get("_power", 1.0))
 
     def colony_rates(self, c):
         """Saatlik üretimler."""
@@ -839,9 +845,10 @@ class Game:
         mult = D.COLONY_PLANET_MULT[c["planet"]]
         wf = self.colony_work_factor(c)
         pop_k = min(1.0, c["pop"] / 6.0)
-        mine = b["mine"] * 1.6 * wf * pop_k
-        rp = b["hut"] * 0.7 * (1 + 0.4 * b["school"]) * wf * pop_k * mult
+        mine = CL.working(c, "mine") * 1.6 * wf * pop_k
+        rp = CL.working(c, "hut") * 0.7 * (1 + 0.4 * b["school"]) * wf * pop_k * mult
         food_prod = 1.6 + b["house"] * 0.5 * (2.0 if c["planet"] == "mars" else 1.0)
+        food_prod += 1.2 * CL.working(c, "greenhouse") * (1.0 if c.get("water", 1.0) > 0 else 0.5)
         food_use = c["pop"] * 0.32
         return {"mine": mine, "rp": rp, "food": food_prod - food_use, "food_prod": food_prod, "food_use": food_use}
 
@@ -852,6 +859,20 @@ class Game:
         for p, c in self.s["colonies"].items():
             if not c:
                 continue
+            ls = CL.tick(CL.ensure(c), self.rng)
+            c["_power"] = ls["power"]
+            pname = D.PLANET[p]["name"]
+            for kind, txt in ls["events"]:
+                if kind in ("crisis", "broken"):
+                    self.log(f"{pname}: {txt}", "bad")
+                    self.notify(f"{pname}: {txt.split(':')[0]}", "red", "warning", "alarm")
+                elif kind == "end":
+                    self.log(f"{pname}: {txt}", "good")
+            if c["o2"] <= 0 and not c.get("_o2_warned"):
+                c["_o2_warned"] = True
+                self.notify(f"{pname}: OKSİJEN BİTTİ!", "red", "o2", "alarm")
+            elif c["o2"] > 5:
+                c["_o2_warned"] = False
             r = self.colony_rates(c)
             c["storage"] = min(self.colony_storage_cap(c), c["storage"] + r["mine"])
             if r["rp"] > 0:
@@ -870,6 +891,8 @@ class Game:
                 c["pop"] = min(cap, c["pop"] + 0.18 + c["level"] * 0.05)
             elif c["food"] <= 0 and not c["buildings"]["hospital"]:
                 c["pop"] = max(2.0, c["pop"] - 0.2)
+            if c["o2"] <= 0:                                  # oksijensizlik: hastane de kurtaramaz, tahliye
+                c["pop"] = max(2.0, c["pop"] - 0.3)
         if trade:
             give = min(3.0, mars["food"])
             mars["food"] -= give
@@ -936,6 +959,27 @@ class Game:
         self.notify(f"{D.PLANET[planet]['name']} kolonisi Seviye {c['level']}!", "gold", "star", "levelup")
         self._check_achievements()
         return True, ""
+
+    def colony_repair_cost(self, planet):
+        c = self.colony(planet)
+        if not c:
+            return 0
+        return int(sum(0.25 * self.colony_build_cost(planet, k) / 1.35 * n for k, n in c.get("broken", {}).items()))
+
+    def colony_repair(self, planet):
+        c = self.colony(planet)
+        if not c or not CL.broken_count(c):
+            return False, "Onarılacak bina yok"
+        cost = self.colony_repair_cost(planet)
+        if not self.spend(cost):
+            return False, f"{cost} Para gerekli"
+        c["broken"] = {}
+        self.notify(f"{D.PLANET[planet]['name']}: onarım tamam", "green", "wrench", "clunk")
+        return True, ""
+
+    def colony_life(self, planet):
+        c = self.colony(planet)
+        return CL.status(c) if c else None
 
     def toggle_trade(self):
         if not (self.colony("moon") and self.colony("mars")):

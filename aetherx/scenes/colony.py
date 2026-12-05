@@ -123,34 +123,42 @@ class ColonyScene(Scene):
         vb = self.add(Button((480, H - 140, 230, 50), "2B GÖRÜNÜM" if self.view3d else "3B GÖRÜNÜM", self.toggle_view,
                              accent=C["violet"], icon="planet", size=14))
         vb.selected = self.view3d
-        y = TOPBAR_H + 360
+        y = TOPBAR_H + 416
         for i, b in enumerate(D.COLONY_BUILDINGS):
-            col, row = i % 2, i // 2
-            r = (px + 20 + col * 280, y + row * 62, 270, 54)
+            col, row = i % 3, i // 3
+            r = (px + 20 + col * 186, y + row * 44, 180, 40)
             cost = g.colony_build_cost(self.planet, b["key"])
             n = c["buildings"][b["key"]]
-            bt = self.add(Button(r, f"{b['name']} ({n}) · {fmt_num(cost)}", (lambda k=b["key"]: self.build(k)),
-                                 accent=C["green"], icon=b["icon"], size=13, tooltip=b["desc"]))
+            br = c.get("broken", {}).get(b["key"], 0)
+            bt = self.add(Button(r, f"{b['name']} {n}{'!' if br else ''} · {fmt_num(cost)}", (lambda k=b["key"]: self.build(k)),
+                                 accent=C["red"] if br else C["green"], icon=b["icon"], size=11,
+                                 tooltip=b["desc"] + (f" — {br} tanesi ARIZALI" if br else "")))
             if c["level"] < b["level_req"]:
                 bt.set_enabled(False, f"Koloni Seviye {b['level_req']} gerekli")
             elif g.money < cost:
                 bt.set_enabled(False, f"{cost} Para gerekli")
-        ay = y + 4 * 62 + 10
+        ay = y + 5 * 44 + 2
         for i, a in enumerate(D.COLONY_ACTIONS):
             cost = int(a["cost"] * D.COLONY_PLANET_MULT[self.planet])
-            bt = self.add(Button((px + 20 + i * 280, ay, 270, 50), f"{a['name']} · {cost}",
-                                 (lambda k=a["key"]: self.action(k)), accent=C["pink"], icon=a["icon"], size=14,
+            bt = self.add(Button((px + 20 + i * 280, ay, 270, 40), f"{a['name']} · {cost}",
+                                 (lambda k=a["key"]: self.action(k)), accent=C["pink"], icon=a["icon"], size=13,
                                  tooltip=a["desc"]))
             bt.set_enabled(g.money >= cost, f"{cost} Para gerekli")
         if c["level"] < 3:
             need = D.COLONY_LEVEL_POP[c["level"] + 1]
             cost = g.colony_level_cost(self.planet)
-            lb = self.add(Button((px + 20, TOPBAR_H + 290, 550, 56), f"KOLONİ SEVİYE {c['level'] + 1} · {fmt_num(cost)} P "
-                                                                     f"(nüfus {need})", self.level_up, accent=C["gold"],
-                                 icon="star", size=15, style="big"))
+            lb = self.add(Button((px + 20, TOPBAR_H + 368, 270, 42), f"SEVİYE {c['level'] + 1} · {fmt_num(cost)} P",
+                                 self.level_up, accent=C["gold"], icon="star", size=13, tooltip=f"Nüfus {need} gerekli"))
             ok = c["pop"] >= need and g.money >= cost
             lb.set_enabled(ok, f"Nüfus {need} olmalı" if c["pop"] < need else f"{cost} Para gerekli")
             lb.pulse = ok
+        nb = sum(c.get("broken", {}).values())
+        if nb:
+            rc = g.colony_repair_cost(self.planet)
+            rb = self.add(Button((px + 300, TOPBAR_H + 368, 260, 42), f"ONAR ({nb}) · {fmt_num(rc)}", self.repair,
+                                 accent=C["red"], icon="wrench", size=13, tooltip="Arızalı ve hasarlı binaları onar"))
+            rb.set_enabled(g.money >= rc, f"{rc} Para gerekli")
+            rb.pulse = g.money >= rc
         if self.planet in ("moon", "mars"):
             on = g.s["trade"]
             tb = self.add(Button((40, H - 140, 420, 50),
@@ -195,6 +203,10 @@ class ColonyScene(Scene):
             self.reset_walkers()
         self.rebuild()
 
+    def repair(self):
+        self.act(self.game.colony_repair, self.planet, ok_sound="clunk")
+        self.rebuild()
+
     def trade(self):
         self.act(self.game.toggle_trade)
         self.rebuild()
@@ -222,7 +234,8 @@ class ColonyScene(Scene):
                 w[0] += w[1] * dt
                 if w[0] < 60 or w[0] > 960:
                     w[1] *= -1
-        sig = (self.game.money // 50, c and (int(c["pop"]), c["level"], int(c["happiness"])))
+        sig = (self.game.money // 50, c and (int(c["pop"]), c["level"], int(c["happiness"]),
+                                             tuple(sorted(c.get("broken", {}).items()))))
         if getattr(self, "_sig", None) != sig:
             self._sig = sig
             self.rebuild()
@@ -337,7 +350,7 @@ class ColonyScene(Scene):
                 draw_text(surf, "Gece: kolonistler uyuyor", (scene.right - 20, scene.y + 40), 13, C["cyan"], bold=True,
                           anchor="topright")
         # sağ panel
-        r = pygame.Rect(W - 600, TOPBAR_H + 160, 560, 120)
+        r = pygame.Rect(W - 600, TOPBAR_H + 160, 560, 200)
         glass_panel(surf, r, C["green"], 200, 16)
         draw_text(surf, f"{p['name'].upper()} KOLONİSİ · SEVİYE {c['level']}", (r.x + 20, r.y + 12), 18, C["text"], bold=True)
         cap = g.colony_capacity(c)
@@ -353,12 +366,34 @@ class ColonyScene(Scene):
         draw_bar(surf, (r.x + 290, r.y + 98, 250, 8), c["storage"] / scap, C["gold"], glow=False)
         draw_text(surf, f"{D.MINERAL[p['mineral']]['name']} deposu {int(c['storage'])}/{scap} (+{rates['mine']:.1f}/sa)",
                   (r.x + 290, r.y + 80), 11, C["text_dim"])
+        ls = g.colony_life(self.planet)
+        y = r.y + 116
+        bal = ls["prod_kw"] - ls["use_kw"]
+        draw_bar(surf, (r.x + 20, y + 18, 250, 8), ls["energy"] / max(1.0, ls["energy_cap"]),
+                 C["cyan"] if bal >= 0 or ls["energy"] > 1 else C["red"], glow=False)
+        draw_text(surf, f"Enerji {ls['prod_kw']:.0f}/{ls['use_kw']:.0f} kW · {int(ls['energy'])}/{int(ls['energy_cap'])} kWh",
+                  (r.x + 20, y), 11, C["text_dim"] if bal >= 0 else C["orange"], max_w=260)
+        o2c = C["red"] if ls["o2"] <= 5 else C["green"]
+        draw_bar(surf, (r.x + 290, y + 18, 250, 8), min(1.0, ls["o2"] / 40.0), o2c, glow=False)
+        draw_text(surf, f"Oksijen {ls['o2']:.1f} kg ({ls['o2_make'] - ls['o2_need']:+.2f}/sa)", (r.x + 290, y), 11,
+                  C["text_dim"] if ls["o2_make"] >= ls["o2_need"] else C["orange"], max_w=260)
+        y += 36
+        draw_bar(surf, (r.x + 20, y + 18, 250, 8), min(1.0, ls["water"] / 120.0), C["blue"] if "blue" in C else C["cyan"], glow=False)
+        draw_text(surf, f"Su {int(ls['water'])} kg · {'gündüz' if ls['day'] else 'gece'}", (r.x + 20, y), 11, C["text_dim"])
+        dr = ls["dose_rate"]
+        draw_text(surf, f"Doz {dr:.2f} mSv/gün · toplam {ls['dose']:.0f}/600 mSv", (r.x + 290, y), 11,
+                  C["orange"] if dr > 0.5 else C["text_dim"], max_w=260)
+        cr = ls["crisis"]
+        if cr:
+            from .. import colony_life as CL
+            draw_text(surf, f"KRİZ: {CL.CRISES[cr['key']]['name']} · {int(cr['left'])} sa", (r.x + 290, y + 18), 12,
+                      C["red"], bold=True, max_w=260)
         wf = g.colony_work_factor(c)
         if wf == 0:
             draw_text(surf, "Mutluluk çok düşük: koloni ÇALIŞMIYOR!", (scene.x + 20, scene.y + 16), 18, C["red"], bold=True)
         draw_text(surf, f"Araştırma: +{rates['rp']:.1f} Puan/sa · Verim ×{wf:.2f}", (scene.x + 20, scene.bottom - 30),
                   14, C["text"], bold=True)
-        draw_text(surf, "Maden, bu gezegene iniş yapan roketle Dünya'ya getirilir.", (W - 580, TOPBAR_H + 360 + 4 * 62 + 70),
+        draw_text(surf, "Maden, bu gezegene iniş yapan roketle Dünya'ya getirilir.", (W - 580, TOPBAR_H + 416 + 5 * 44 + 48),
                   12, C["text_mute"])
 
     def draw_dome(self, surf, x, gy, kind, col, t):
