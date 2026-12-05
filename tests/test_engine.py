@@ -583,6 +583,41 @@ class SHLightTest(unittest.TestCase):
         self.assertEqual(A_HAT.shape, (9,))
 
 
+class TerramechanicsTest(unittest.TestCase):
+    def test_bekker_wong_behaviour(self):
+        import math as m
+        from aetherx.engine.terramechanics import SOILS, max_grade, solve_wheel, static_sinkage
+        W = 3000 * 3.71 / 6
+        z = static_sinkage(W, SOILS["regolit"], 0.40, 0.96)
+        self.assertTrue(0.01 < z < 0.08, z)                       # birkaç cm (MER/MSL tekerlek izleri)
+        self.assertGreater(static_sinkage(2 * W, SOILS["regolit"], 0.40, 0.96), z)   # yük artınca daha derin
+        slips = [solve_wheel(W, m.radians(g), SOILS["regolit"])[1] for g in (0, 5, 10, 15)]
+        self.assertEqual(slips, sorted(slips))                    # yokuş dikleştikçe patinaj artar
+        self.assertLess(slips[0], 0.1)
+        self.assertTrue(solve_wheel(W, m.radians(25), SOILS["kum"])[4])        # gevşek kumda dik yokuş: saplanır
+        self.assertLess(max_grade("kum"), max_grade("regolit"))
+        self.assertLess(max_grade("regolit"), max_grade("yol"))
+        self.assertTrue(15 < max_grade("regolit") < 30)
+
+    def test_vehicle_integration(self):
+        from aetherx.engine.physics import RaycastVehicle
+        from aetherx.engine.terramechanics import Terramechanics
+        v = RaycastVehicle([(-1, 0, -1.4), (1, 0, -1.4), (-1, 0, 0), (1, 0, 0), (-1, 0, 1.4), (1, 0, 1.4)])
+        v.reset(0.0)
+        for _ in range(240):
+            v.step(1 / 60, 0.0, 0.0, 0.0, lambda x, z: 0.0)
+        got = []
+        tm = Terramechanics(6, soil_at=lambda x, z: "kum")
+        tm.on_slip = lambda s, soil: got.append((s, soil))
+        tm.update(v, 0.0, 0.0, 0.0, 0.35, 2.0)                   # 20° yokuş, kumda ileri
+        self.assertGreater(tm.mean_slip(), 0.6)
+        self.assertEqual(len(got), 1)
+        self.assertGreater(tm.spin_factor(), 2.0)
+        tm.update(v, 0.0, 0.0, 0.0, 0.35, 0.0)                    # dururken patinaj yok
+        self.assertEqual(tm.mean_slip(), 0.0)
+        self.assertGreater(tm.mean_sink(), 0.0)
+
+
 class IKTest(unittest.TestCase):
     def test_two_bone_roundtrip(self):
         from aetherx.engine.ik import fk_ankle, two_bone
@@ -920,6 +955,8 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(c.submit("mars"))
         self.assertTrue(c.submit("panels clean"))
         self.assertTrue(any("toz çarpanı" in ln for ln, _k in c.lines[-3:]))
+        self.assertTrue(c.submit("rover"))
+        self.assertTrue(any("tırmanış" in ln for ln, _k in c.lines[-2:]))
         self.assertTrue(c.submit("moons"))
         self.assertTrue(any("Phobos" in ln for ln, _k in c.lines[-4:]))
         self.ex.sol = lambda: 0

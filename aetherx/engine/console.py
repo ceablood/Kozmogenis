@@ -31,6 +31,7 @@ Komutlar:
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
   panels [clean]        güneş paneli toz çarpanı, son temizlenme olayı; clean = elle temizlik (astronot fırçası)
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
+  rover                 teramekanik: zemin türü, tekerlek gömülmesi, patinaj, bu zeminde tırmanılabilir en dik eğim
   sky [ad]              gökyüzü: ufuk üstündeki gezegenler ve parlak yıldızlar (gerçek konumlar); ad = tek cisim
   clear                 konsolu temizle
 """
@@ -75,7 +76,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "clear"):
+                     "pano", "panels", "reload", "rover", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -338,6 +339,15 @@ class Console:
                  "info" if not errs else "err")
         for name, msg in errs[:4]:
             self.err(f"{name}: {msg[:200]}")
+
+    def c_rover(self):
+        from .terramechanics import NAMES, max_grade
+        v = self._need_view()
+        tm = v.terra
+        self.out(tm.describe())
+        soil = tm.dominant_soil()
+        self.out(f"{NAMES.get(soil, soil)} zeminde en dik tırmanış ≈ {max_grade(soil):.0f}° · eğim "
+                 f"{math.degrees(v.vehicle.pitch):+.1f}°", "info")
 
     def c_bench(self, frames="90", scenario="gunduz"):
         from .benchmark import SCENARIOS, Benchmark, format_report, system_info

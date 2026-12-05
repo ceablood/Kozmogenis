@@ -90,12 +90,26 @@ class MarsView:
                                                          exclude=(self.rover, getattr(self, "drone", None))))
         self._left_foot = False
         self._wheel_prev = None
+        from .terramechanics import Terramechanics
+        self.terra = Terramechanics(len(self.vehicle.wheels), soil_at=self._soil_at)
+        self.terra.on_slip = lambda s, soil: events.emit("rover.slip", slip=round(s, 2), soil=soil)
         from .props import Props
         self.props = Props(self)
         from .cinematic import PhotoMode, colony_flyover
         self.photo = PhotoMode()
         self.flyover = None if self.ex.st.get("flyover_done") else colony_flyover(self.world)
         log.info("gpu", "Mars sahnesi kuruldu")
+
+    @staticmethod
+    def _soil_at(x, z):
+        """Tekerlek altındaki toprak: koloni yolu sıkışmış, krater içleri sürüklenme kumuyla dolu, gerisi regolit."""
+        from ..mars.world import CRATERS, on_road
+        if on_road(x, z):
+            return "yol"
+        for cx, cz, r, _dep in CRATERS:
+            if (x - cx) ** 2 + (z - cz) ** 2 < (0.55 * r) ** 2:
+                return "kum"
+        return "regolit"
 
     # ------------------------------------------------------------ kurulum
     def _build(self):
@@ -298,7 +312,11 @@ class MarsView:
             base_y = self.vehicle.y - self.vehicle.wheels[0].rest
             self.rover.set_pos(rv.x, base_y, rv.z)
             self.rover.set_rot(q)
-            self.rover_anim.update(dt, rv.v, rv.steer, [c - 0.0 for c in self.vehicle.wheel_offsets()])
+            tm = self.terra
+            tm.update(self.vehicle, rv.x, rv.z, rv.heading, self.vehicle.pitch, rv.v)
+            # patinajda tekerlek yerden hızlı döner; gömülen tekerlek görselde toprağa iner
+            self.rover_anim.update(dt, rv.v * tm.spin_factor(), rv.steer,
+                                   [c - ws.sink for c, ws in zip(self.vehicle.wheel_offsets(), tm.wheels)])
             if abs(rv.v) > 0.8:
                 back = np.array((rv.x - math.sin(rv.heading) * 2.0, w.h(rv.x, rv.z) + 0.3, rv.z - math.cos(rv.heading) * 2.0), F32)
                 vel = np.array((math.sin(rv.heading), 0, math.cos(rv.heading)), F32) * rv.v
@@ -308,7 +326,7 @@ class MarsView:
                 if tr is not None and self._wheel_prev is not None:
                     for (ax, az), (bx, bz) in zip(self._wheel_prev, wheels):
                         if math.hypot(bx - ax, bz - az) < 1.5:      # ışınlanmada çizgi çekme
-                            tr.wheel(ax, az, bx, bz, 0.42, 0.8)
+                            tr.wheel(ax, az, bx, bz, 0.42, min(1.0, 0.35 + tm.mean_sink() * 10.0))   # iz ∝ gömülme
                 self._wheel_prev = wheels
                 self._track_t += dt
                 if self._track_t > 0.05:
