@@ -17,7 +17,8 @@ hangi gerçek veriyi kullandığı ve hangi değerlerin **varsayım** olduğu ya
 app.App ──► bridge.py (pygame penceresi + 2B arayüzü doku olarak bindirir)
               │
               ▼
-marsview.MarsView.sync(dt)        oyun durumunu sahneye aktarır (oyuncu, NPC, rover, roket, hava, saat)
+colonyview.ColonyView.sync(dt)    koloni durumunu (yapılar, inşaat, astronotlar, rover) sahneye aktarır;
+                                  gezegen profili (Mars/Ay/Venüs/Jüpiter uyduları) ışığı ve atmosferi seçer
    ├─ Mars24 saati, gökyüzü, uydular, gezegenler, bulutlar        (mars24, sky, moons, astro, clouds)
    ├─ hava, toz şeytanları, kum taşınımı, kırağı, panel tozu      (weather, devils, saltation, frost, dustcover)
    ├─ animasyon + ayak IK'sı, araç süspansiyonu, teramekanik       (animation, ik, physics, terramechanics)
@@ -47,8 +48,8 @@ renderer.Renderer.render()
 | İçerik | `models` (11 yapı, roket, rover, astronot, kayalar), `props`, `interiors`, `cloth` (Verlet bayrak), `plume`, `meteors`, `tracks`, `devils`, `clouds` |
 | Hareket | `animation`, `ik`, `physics` (süspansiyonlu araç), `terramechanics` |
 | Gerçek Mars | `mars24`, `astro`, `moons`, `weather`, `thermal`, `frost`, `saltation`, `dustcover`, `seismic`, `radiation`, `comms`, `ephemeris`, `acoustics`, `colorimetry` |
-| Araçlar | `console` (F10), `profiler`, `debugdraw`, `benchmark`, `picking`, `gltf` (.glb dışa aktarım), `panorama` (360° + HDR), `recorder` (kamera yolu → PNG dizisi), `hotreload`, `cinematic` |
-| Bağlantı | `bridge`, `marsview`, `gfxconfig` (ayarlar sayfası ↔ çizici) |
+| Araçlar | `profiler`, `debugdraw`, `benchmark`, `picking`, `gltf` (.glb dışa aktarım), `panorama` (360° + HDR), `recorder` (kamera yolu → PNG dizisi), `hotreload`, `cinematic` |
+| Bağlantı | `bridge`, `colonyview`, `gfxconfig` (ayarlar sayfası ↔ çizici) |
 
 ## Gerçek veri ve kaynakları
 
@@ -87,7 +88,7 @@ listesi `help` ile alınır. Bazıları:
 SDL_VIDEODRIVER=dummy python3 -m unittest discover -s tests
 ```
 
-205 test var. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
+183 test var (5.2'de Mars keşif ekranı testleri kaldırıldı, koloni GPU ve Uzay Programı testleri eklendi). Ölçüm: `python3 -m aetherx.engine.benchmark --planet moon`. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
 
 ## Dürüst sınırlar
 
