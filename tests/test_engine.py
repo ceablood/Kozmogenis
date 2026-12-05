@@ -196,6 +196,35 @@ class MarsViewTest(unittest.TestCase):
         self.assertGreater(st["triangles"], 10000)
         self.assertIsNotNone(self.v.last)
 
+    def test_interiors_render(self):
+        from aetherx.engine import interiors as IN
+        for key in IN.BUILDERS:
+            self.assertTrue(self.v.show_interior(key))
+            it = self.v.interior.it
+            self.assertFalse(it.blocked(it.spawn[0], it.spawn[1]))          # giriş noktası serbest
+            self.assertTrue(any(p[0] == "exit" for p in it.points))
+            st = self.v.render(self.fb, (320, 180))
+            self.assertGreater(st["triangles"], 300)
+        self.v.hide_interior()
+        self.assertIsNone(self.v.interior)
+
+    def test_gfx_settings_apply(self):
+        vals = dict(gpu_shadows=0, gpu_view=160, gpu_scale=0, gpu_target=60, gpu_bloom=0.0)
+        old = self.v.gfx.get
+        self.v.gfx.get = lambda k: vals.get(k, __import__("aetherx.engine.gfxconfig", fromlist=["x"]).DEFAULTS[k])
+        try:
+            self.v.gfx.apply(self.v)
+            self.assertFalse(self.v.r.shadows.enabled)
+            self.assertEqual(self.v.r.view_dist, 160.0)
+            self.assertEqual(self.v.r.post.bloom_k, 0.0)
+            for _ in range(40):                                           # yavaş kareler -> ölçek düşer
+                self.v.gfx.frame(self.v, 40.0, 0.6)
+            self.assertLess(self.v.r.render_scale, 1.0)
+            self.assertGreaterEqual(self.v.r.render_scale, 0.5)
+        finally:
+            self.v.gfx.get = old
+            self.v.gfx.apply(self.v)
+
     def test_drone_completes_flight(self):
         d = self.v.props.drone
         d.timer = 0.0

@@ -13,10 +13,10 @@ F32 = np.float32
 
 class Material:
     __slots__ = ("name", "tex", "tint", "rough", "metal", "emissive", "uv_scale", "normal_k", "triplanar", "dust",
-                 "alpha", "transparent", "double_sided", "vcol")
+                 "alpha", "transparent", "double_sided", "vcol", "emit_tex")
 
     def __init__(self, name, tex=None, tint=(1, 1, 1), rough=0.6, metal=0.0, emissive=(0, 0, 0), uv_scale=1.0,
-                 normal_k=1.0, triplanar=False, dust=0.0, alpha=1.0, double_sided=False, vcol=False):
+                 normal_k=1.0, triplanar=False, dust=0.0, alpha=1.0, double_sided=False, vcol=False, emit_tex=0.0):
         self.name = name
         self.tex = tex
         self.tint = np.asarray(tint, F32) ** 2.2            # sRGB ton -> doğrusal
@@ -27,6 +27,7 @@ class Material:
         self.transparent = alpha < 0.999
         self.double_sided = double_sided
         self.vcol = vcol
+        self.emit_tex = emit_tex                             # doku rengiyle ışıma (ekranlar)
 
     def apply(self, prog, res):
         if self.tex is not None:
@@ -39,7 +40,7 @@ class Material:
                       u_metal=float(self.metal), u_emissive=tuple(self.emissive), u_uv_scale=float(self.uv_scale),
                       u_normal_k=float(self.normal_k), u_triplanar=float(self.triplanar), u_dust_k=float(self.dust),
                       u_alpha=float(self.alpha), u_textured=1.0 if self.tex is not None else 0.0,
-                      u_vcol=1.0 if self.vcol else 0.0)
+                      u_vcol=1.0 if self.vcol else 0.0, u_emit_tex=float(self.emit_tex))
 
 
 def mars_library(res, quality="high"):
@@ -80,5 +81,12 @@ def mars_library(res, quality="high"):
     L["container_orange"] = Material("kap turuncu", panel, (0.85, 0.42, 0.16), 0.6, 0.3, uv_scale=0.5, dust=0.45)
     L["container_blue"] = Material("kap mavi", panel, (0.2, 0.42, 0.7), 0.6, 0.3, uv_scale=0.5, dust=0.45)
     L["plant"] = Material("bitki", None, (0.25, 0.6, 0.22), 0.7, 0.0, emissive=(0.02, 0.06, 0.02))
+    scr = res.texset("screen", n=256)
+    scr2 = res.texset("screen", n=256, seed=11, hue=(1.0, 0.7, 0.25))
+    L["screen"] = Material("ekran", scr, (1, 1, 1), 0.2, 0.0, emit_tex=2.6)
+    L["screen_amber"] = Material("ekran (amber)", scr2, (1, 1, 1), 0.2, 0.0, emit_tex=2.4)
+    L["leaf"] = Material("yaprak", res.texset("leaf", n=128), (1, 1, 1), 0.6, 0.0, double_sided=True,
+                         emissive=(0.0, 0.0, 0.0))
+    L["soil"] = Material("yetiştirme ortamı", regolith, (0.45, 0.36, 0.3), 1.0, 0.0, uv_scale=1.5)
     L["skin"] = Material("cilt", None, (0.85, 0.65, 0.52), 0.6, 0.0)
     return L

@@ -189,6 +189,60 @@ def fabric(n=256, seed=6, color=(0.92, 0.92, 0.9)):
     return TexSet(alb, normal_from_height(weave * 0.4, 1.2), np.stack((np.ones_like(weave), rough, np.zeros_like(weave)), -1), "fabric")
 
 
+def screen_ui(n=256, seed=7, hue=(0.25, 0.85, 1.0)):
+    """Kontrol/laboratuvar ekranı: koyu zemin, ızgara, iki çizgi grafiği (telemetri), çubuk grafik ve metin satırları.
+    Albedo ışıma için de kullanılır (Material.emit_tex): ekran kendi ışığını verir."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n].astype(F32) / n
+    hue = np.array(hue, F32)
+    alb = np.zeros((n, n, 3), F32) + np.array((0.02, 0.035, 0.06), F32)
+    grid = ((x * 16) % 1.0 < 0.04) | ((y * 12) % 1.0 < 0.05)
+    alb[grid & (x > 0.04) & (x < 0.62) & (y > 0.08) & (y < 0.6)] += hue * 0.12
+    # çizgi grafikleri (sol üst bölme)
+    for k, amp in ((0, 0.12), (1, 0.08)):
+        ph = rng.uniform(0, 6.28)
+        xs = np.linspace(0.04, 0.62, n)
+        ys = 0.34 + k * 0.12 + amp * np.sin(xs * rng.uniform(9, 16) + ph) + 0.03 * np.sin(xs * 47 + ph * 2)
+        col = hue if k == 0 else np.array((1.0, 0.6, 0.2), F32)
+        for xi, yi in zip(xs, ys):
+            i, j = int(yi * n), int(xi * n)
+            alb[max(0, i - 1):i + 2, j] = col
+    # çubuk grafik (sağ üst)
+    for b in range(6):
+        h = rng.uniform(0.12, 0.45)
+        x0 = 0.68 + b * 0.05
+        alb[(x > x0) & (x < x0 + 0.035) & (y > 0.6 - h) & (y < 0.6)] = hue * (0.6 + 0.4 * b / 5)
+    # metin satırları (alt): kısa parlak çizgi kümeleri
+    for row in range(5):
+        yy = 0.68 + row * 0.06
+        xx = 0.04
+        while xx < 0.93:
+            wlen = rng.uniform(0.03, 0.11)
+            alb[(x > xx) & (x < min(0.95, xx + wlen)) & (y > yy) & (y < yy + 0.022)] = (0.75, 0.82, 0.88) if row else hue
+            xx += wlen + 0.02
+    # çerçeve ve hafif tarama çizgileri
+    edge = (x < 0.015) | (x > 0.985) | (y < 0.02) | (y > 0.98)
+    alb[edge] = (0.15, 0.16, 0.18)
+    alb *= (0.92 + 0.08 * ((y * n) % 2 < 1))[..., None]
+    flat = np.zeros((n, n, 3), F32) + np.array((0.5, 0.5, 1.0), F32)
+    orm = np.stack((np.ones((n, n), F32), np.full((n, n), 0.25, F32), np.zeros((n, n), F32)), -1)
+    return TexSet(np.clip(alb, 0, 1), flat, orm, "screen")
+
+
+def leaf(n=128, seed=8):
+    """Yaprak: orta damar + yan damarlar, kenara doğru koyulaşan yeşil (bitki örtüsünde döşenmez, tek yaprak UV'si)."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n].astype(F32) / n
+    u = np.abs(x - 0.5) * 2
+    vein = np.exp(-(u * 40) ** 2) + 0.5 * np.exp(-(((y - u * 0.5) * 18) % 1.0 - 0.5) ** 2 * 60) * (u < 0.85)
+    base = np.array((0.16, 0.46, 0.14), F32) * (1.0 - 0.35 * u)[..., None]
+    alb = base + vein[..., None] * np.array((0.18, 0.2, 0.08), F32)
+    alb *= (0.9 + 0.2 * tile_noise(n, 16, rng))[..., None]
+    h = vein * 0.4
+    orm = np.stack((np.ones_like(h), 0.55 - vein * 0.15, np.zeros_like(h)), -1)
+    return TexSet(np.clip(alb, 0, 1), normal_from_height(h, 1.5), np.clip(orm, 0, 1), "leaf")
+
+
 # ============================================================================ GPU'ya yükleme
 def upload(ctx, img, srgb=False, mip=True, aniso=8.0, repeat=True):
     """(h, w, c) float [0..1] ya da uint8 -> moderngl.Texture. sRGB verisi doğrusala çevrilir (gölgelendirici
@@ -241,4 +295,4 @@ def solid(ctx, rgb=(1, 1, 1), comps=3):
 
 
 GENERATORS = {"regolith": regolith, "basalt": basalt, "panel": panel_metal, "painted": painted, "solar": solar_cell,
-              "fabric": fabric}
+              "fabric": fabric, "screen": screen_ui, "leaf": leaf}

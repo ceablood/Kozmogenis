@@ -126,7 +126,9 @@ class Renderer:
         self._lights(prog, lights)
 
     # ------------------------------------------------------------ ana çizim
-    def render(self, scene, cam, target_fb, target_size, flip=False):
+    def render(self, scene, cam, target_fb, target_size, flip=False, indoor=None):
+        """indoor: iç mekân çizimi — {"ambient_up", "ambient_down", "exposure"}; güneş/gölge/arazi/gökyüzü
+        kapatılır, yalnızca sahnenin nokta ışıkları ve verilen ortam ışığı aydınlatır."""
         ctx = self.ctx
         t0 = time.perf_counter()
         self.cam = cam
@@ -134,10 +136,14 @@ class Renderer:
         cam.aspect = self.size[0] / self.size[1]
         env = self.env
         view, proj, vp = self._prep_frame(cam, env)
-        self.probe.update(env)
+        if indoor is not None:
+            self._frame.update(u_sun_color=(0.0, 0.0, 0.0), u_sky_up=tuple(indoor.get("ambient_up", (0.06, 0.06, 0.07))),
+                               u_sky_down=tuple(indoor.get("ambient_down", (0.03, 0.028, 0.025))), u_dust=0.0)
+        else:
+            self.probe.update(env)
         frustum = M.Frustum(vp)
         # 1) gölgeler
-        if self.shadows.enabled and env.day > 0.02:
+        if indoor is None and self.shadows.enabled and env.day > 0.02:
             self.shadows.compute(cam, env.sun_dir)
 
             def items(c, fr):
@@ -160,7 +166,8 @@ class Renderer:
         ctx.enable(ctx.CULL_FACE)
         ctx.cull_face = "back"
         ctx.disable(ctx.BLEND)
-        for ex in self.extras:
+        extras = self.extras if indoor is None else ()
+        for ex in extras:
             if hasattr(ex, "draw_opaque"):
                 ex.draw_opaque(self)
         dc = 0
@@ -191,7 +198,8 @@ class Renderer:
                 mesh.draw(pi, instanced=True)
                 dc += 1
                 tris += mesh.n_idx // 3 * len(mats)
-        self.sky.draw(self, env)
+        if indoor is None:
+            self.sky.draw(self, env)
         # saydamlar
         if transparent:
             ctx.enable(ctx.BLEND)
@@ -204,20 +212,20 @@ class Renderer:
                 it.mesh.draw(p)
                 dc += 1
             ctx.disable(ctx.BLEND)
-        for ex in self.extras:
+        for ex in extras:
             if hasattr(ex, "draw_transparent"):
                 ex.draw_transparent(self)
         t2 = time.perf_counter()
         # 3) son işlem
-        self.post.exposure = env.exposure * (2.0 ** self.exposure_ev)
+        self.post.exposure = (env.exposure if indoor is None else indoor.get("exposure", 1.2)) * (2.0 ** self.exposure_ev)
         self.post.near_far = (cam.near, cam.far)
         sun_uv = None
-        if env.sun_dir[1] > -0.05:
+        if indoor is None and env.sun_dir[1] > -0.05:
             pc = vp @ np.array((*(cam.pos + env.sun_dir * 1000.0), 1.0), F32)
             if pc[3] > 0:
                 sun_uv = (float(pc[0] / pc[3] * 0.5 + 0.5), float(pc[1] / pc[3] * 0.5 + 0.5))
         self.post.sun_uv = sun_uv
-        self.post.rays_k = env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
+        self.post.rays_k = 0.0 if indoor is not None else env.day * (0.6 + 1.4 * env.dust) * (1.0 + 1.5 * max(0.0, 0.35 - float(env.sun_dir[1])))
         self.post.run(self.hdr, self.depth, proj, target_fb, target_size, env.time, flip)
         t3 = time.perf_counter()
         st = dict(scene.stats)

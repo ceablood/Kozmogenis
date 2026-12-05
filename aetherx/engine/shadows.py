@@ -37,6 +37,21 @@ class CascadedShadows:
         self.frusta = [None] * cascades
         self.enabled = True
 
+    def set_size(self, size):
+        """Gölge atlasının kademe çözünürlüğünü değiştirir (ayarlar ekranından, anında)."""
+        import moderngl
+        size = int(size)
+        if size == self.size:
+            return
+        self.fbo.release()
+        self.tex.release()
+        self.size = size
+        self.tex = self.ctx.depth_texture((self.size * self.n, self.size))
+        self.tex.compare_func = "<="
+        self.tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        self.tex.repeat_x = self.tex.repeat_y = False
+        self.fbo = self.ctx.framebuffer(depth_attachment=self.tex)
+
     def compute(self, cam, sun_dir, lam=0.72):
         near, far = cam.near, min(cam.far, self.max_dist)
         splits = []

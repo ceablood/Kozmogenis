@@ -538,3 +538,41 @@ class GpuMesh:
         for b in (self.vbo, self.ibo, self.inst):
             if b is not None:
                 b.release()
+
+
+# ============================================================================ bitkiler
+def leaf_blade(length=0.3, width=0.09, bend=0.35, segs=5):
+    """Tek yaprak: uzunluk boyunca daralan ve aşağı kıvrılan şerit (UV: u enine 0..1, v boyuna 0..1).
+    Yaprak +z yönüne uzanır, tabanı orijindedir; kıvrım y'de parabol (bend × v²)."""
+    pos, uv = [], []
+    for i in range(segs + 1):
+        v = i / segs
+        w = width * math.sin(math.pi * min(0.98, 0.12 + v * 0.88))     # taban dar, orta geniş, uç sivri
+        z = length * v
+        y = length * (0.35 * v - bend * v * v)
+        for u in (0.0, 1.0):
+            pos.append(((u - 0.5) * w, y, z))
+            uv.append((u, v))
+    idx = []
+    for i in range(segs):
+        a = i * 2
+        idx += [a, a + 2, a + 1, a + 1, a + 2, a + 3]
+    return MeshData(np.array(pos, F32), np.array(idx, U32), None, np.array(uv, F32))
+
+
+def leafy_plant(seed=0, n_leaves=9, height=0.35, leaf_len=0.26):
+    """Hidroponik bitki (marul/fasulye benzeri): ince gövde + altın açı (137,5°) ile dizilmiş yapraklar.
+    Yukarıdaki yapraklar kısa ve dik, alttakiler uzun ve sarkık (gerçek bitkilerin yaprak dizilişi)."""
+    rng = np.random.default_rng(seed)
+    parts = [cylinder(0.012, height, 6, False).paint((0.35, 0.55, 0.22))]
+    golden = math.radians(137.5)
+    for i in range(n_leaves):
+        t = i / max(1, n_leaves - 1)
+        y = height * (0.15 + 0.85 * t)
+        L = leaf_len * (1.15 - 0.55 * t) * rng.uniform(0.85, 1.1)
+        b = leaf_blade(L, L * 0.38, 0.25 + 0.4 * (1 - t), 5)
+        ang = i * golden + rng.uniform(-0.2, 0.2)
+        tilt = -0.25 - 0.6 * t                                   # üsttekiler daha dik
+        m = M.translate(0, y, 0) @ M.rotate_y(ang) @ M.rotate_x(tilt)
+        parts.append(b.transform(m))
+    return MeshData.merge(parts)

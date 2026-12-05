@@ -140,7 +140,7 @@ class Particles:
         self.res = res
         self.ground = ground
         k = {"low": 0.35, "medium": 0.6, "high": 1.0, "ultra": 1.5}.get(quality, 1.0)
-        self.k = k
+        self.k = self.base_k = k
         self.dust = Pool(int(2500 * k))
         self.smoke = Pool(int(1500 * k))
         self.fire = Pool(int(900 * k), additive=True)

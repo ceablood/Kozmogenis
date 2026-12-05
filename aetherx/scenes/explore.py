@@ -129,6 +129,8 @@ class ExploreScene(Scene):
                 from ..engine.marsview import MarsView
                 q = i18n.PREFS.get("quality", "high")
                 v = self.app.mars_gpu = MarsView(self.app.gl.ctx, self, q)
+            from .. import settings as SET_
+            v.gfx.get = SET_.get                      # AYARLAR > 3B MOTOR değerleri canlı uygulanır
             self.gpu = v
             self.bloom_k = 0.0                        # GPU kendi bloom'unu yapar; işlemci bloom'u kapalı
         except Exception as ex:
@@ -715,6 +717,12 @@ class ExploreScene(Scene):
         if getattr(self, "gpu", None) is not None:
             try:
                 self.gpu.sync(dt)
+                pn = self.panel
+                want = pn["obj"]["key"] if pn and pn.get("kind") == "structure" and self.gpu.gfx.value("gpu_interiors") else None
+                cur = self.gpu.interior.key if self.gpu.interior is not None else None
+                if want != cur:
+                    if want is None or not self.gpu.show_interior(want):
+                        self.gpu.hide_interior()
             except Exception as ex:
                 log.error("explore.gpu", f"eşitleme: {ex}", ex)
                 self.gpu = None
@@ -869,6 +877,13 @@ class ExploreScene(Scene):
             try:
                 fb, size = self.app.gl.scene_target()
                 self.gpu.render(fb, size)
+                ft = self.app.clock.get_time()
+                if ft > 0:
+                    self.gpu.gfx.frame(self.gpu, float(ft), ft / 1000.0)   # dinamik çözünürlük (açıksa)
+                if self.gpu.interior is not None:           # iç mekân: dış dünya etiketleri çizilmez
+                    surf.fill((0, 0, 0, 0))
+                    self.draw_widgets(surf)
+                    return
                 self.r.last = self.gpu.last                 # HUD etiketleri GPU kamerasıyla hizalı
                 surf.fill((0, 0, 0, 0))                     # 3B görüntü arayüzün altında (bindirme)
                 if self.gpu.photo.active or self.gpu.cinematic:

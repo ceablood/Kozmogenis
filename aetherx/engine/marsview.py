@@ -50,7 +50,13 @@ class MarsView:
         self.particles = Particles(ctx, self.res, quality, lambda x, z: self.terrain.height(x, z))
         self.r.extras += [self.terrain, self.particles]
         self.cam = Camera(fov=58.0, near=0.12, far=1500.0)
+        self.icam = Camera(fov=70.0, near=0.05, far=60.0)
+        from .gfxconfig import GpuGraphics
+        self.gfx = GpuGraphics()             # oyun, ayarlardan okuyan bir get ile değiştirir
         self.scene = Scene()
+        self.interior = None
+        self._interiors = {}
+        self._int_t = 0.0
         self.windows = []
         self.rng = random.Random(7)
         self._build()
@@ -287,8 +293,41 @@ class MarsView:
                                              drag=0.8, grav=0.0, spin=0.4, rng=self.particles.rng)
         self.particles.update(dt, self.cam.pos)
 
+    # ------------------------------------------------------------ iç mekân
+    def show_interior(self, key):
+        """Yapının iç mekânını gösterir (yapı paneli açıkken). Sahneler ilk istekte kurulur ve saklanır."""
+        from . import interiors as IN
+        if key not in IN.BUILDERS:
+            self.interior = None
+            return False
+        sc = self._interiors.get(key)
+        if sc is None:
+            sc = self._interiors[key] = IN.InteriorScene(self, key, self.world.structure(key))
+        self.interior = sc
+        self._int_t = 0.0
+        x, z, yaw = sc.it.spawn
+        sc.player.set_pos(x, 0.0, z)
+        sc.player.set_yaw(yaw)
+        col = self.ex.modules.get("npcs")
+        n = 0
+        if col is not None and sc.it.kind == "hab":
+            n = sum(1 for a in col.npcs if a.hidden and getattr(a, "home", None) == key)
+        sc.place_sleepers(n)
+        return True
+
+    def hide_interior(self):
+        self.interior = None
+
     def render(self, target_fb, size):
         self._last_fb, self._last_size = target_fb, size
+        self.gfx.apply(self)
+        if self.interior is not None:
+            from .interiors import INDOOR_LIGHT
+            sc = self.interior
+            self._int_t += 1.0 / 30.0
+            sc.orbit_camera(self.icam, self._int_t)
+            self.icam.update(0.0)
+            return self.r.render(sc.scene, self.icam, target_fb, size, indoor=INDOOR_LIGHT[sc.it.kind])
         st = self.r.render(self.scene, self.cam, target_fb, size)
         # HUD etiketleri için izdüşüm (oyunun yazılım kamerasıyla aynı biçim)
         W, H = size

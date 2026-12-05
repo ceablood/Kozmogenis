@@ -87,6 +87,7 @@ uniform float u_dust_k;
 uniform float u_alpha;
 uniform float u_textured;
 uniform float u_vcol;          // köşe rengi malzemeye çarpılsın mı
+uniform float u_emit_tex;      // doku rengiyle ışıma (ekranlar); 0 = yok
 uniform int u_nlights;
 uniform vec3 u_lpos[16];
 uniform vec3 u_lcol[16];
@@ -156,7 +157,7 @@ void main() {
         float att = sq(saturate(1.0 - sq(dist / u_lrad[i]))) / (1.0 + dist * dist);
         if (att > 0.0) col += brdf_direct(N, V, d / dist, albedo, rough, metal, u_lcol[i] * att);
     }
-    col += u_emissive * v_par.a;            // örnek/parça başına ışıma çarpanı (yanıp sönen işaretler)
+    col += (u_emissive + albedo * u_emit_tex) * v_par.a;            // örnek/parça başına ışıma çarpanı (yanıp sönen işaretler)
     col = aerial(col, v_wpos, u_cam_pos, L, u_day, u_dust);
     f_color = vec4(col, u_alpha);
 }

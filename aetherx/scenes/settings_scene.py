@@ -15,7 +15,7 @@ from ..fx import scale_color
 from ..i18n import tr
 from ..ui import Button, Slider, TextInput, Toggle, draw_paragraph, draw_text, glass_panel
 
-CATS = [("gfx", "GÖRÜNTÜ", "eye"), ("perf", "PERFORMANS", "chart"), ("audio", "SES", "nova"), ("game", "OYUN", "rocket"), ("access", "ERİŞİLEBİLİRLİK", "astro"),
+CATS = [("gfx", "GÖRÜNTÜ", "eye"), ("perf", "PERFORMANS", "chart"), ("gpu", "3B MOTOR", "planet"), ("audio", "SES", "nova"), ("game", "OYUN", "rocket"), ("access", "ERİŞİLEBİLİRLİK", "astro"),
         ("lang", "DİL", "planet"), ("keys", "KONTROLLER", "wrench"), ("data", "VERİ", "save")]
 PX, PY = 340, 168                       # sağ panel
 PW, PH = W - PX - 40, H - PY - 96
@@ -87,7 +87,7 @@ class SettingsScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.rows = []
-        self.row_h = 46 if self.cat == "audio" else 56 if self.cat == "perf" else ROW   # kalabalık sayfalar sık
+        self.row_h = 46 if self.cat == "audio" else 56 if self.cat == "perf" else 48 if self.cat == "gpu" else ROW   # kalabalık sayfalar sık
         for i, (k, lab, ic) in enumerate(CATS):
             b = self.add(Button((40, PY + i * 58, 270, 50), lab, (lambda k=k: self.set_cat(k)), accent=C["violet"], icon=ic, size=15,
                                 style="tab"))
@@ -158,6 +158,36 @@ class SettingsScene(Scene):
         self.toggle("FPS göstergesi", "Sağ altta kare hızı (kısayol: F3).", self.app.fps_show, self.set_fps_show)
         self.toggle("Performans grafiği", "Son 180 karenin süresi (ms), 60 ve 30 FPS çizgileriyle.", SET.get("perf_graph"),
                     lambda v: (SET.set("perf_graph", v), self.changed()))
+
+    # --- 3B MOTOR (GPU; engine/gfxconfig.py)
+    def build_gpu(self):
+        from ..engine import gfxconfig as GC
+        on = getattr(self.app, "gl", None) is not None
+        auto = lambda v: "OTO" if v == "auto" else v
+        self.choice("Gölge çözünürlüğü", tr(self._gpu_status()) if not on else
+                    "Kademe başına gölge haritası. Yüksek değer keskin gölge, daha çok GPU belleği.",
+                    [(v, auto(v) if v != 0 else "KAPALI") for v in GC.SHADOW_CHOICES], SET.get("gpu_shadows"),
+                    lambda v: (SET.set("gpu_shadows", v), self.changed()), 80)
+        self.toggle("Ortam kapanması (SSAO)", "Köşe ve temas noktalarında yumuşak gölge.", SET.get("gpu_ssao"),
+                    lambda v: (SET.set("gpu_ssao", v), self.changed()))
+        self.toggle("Güneş ışık hüzmeleri", "Tozlu havada ve gün batımında belirgin hacimsel ışık.", SET.get("gpu_rays"),
+                    lambda v: (SET.set("gpu_rays", v), self.changed()))
+        self.slider("Parlama (GPU bloom)", "HDR parlak bölgelerin ışıması. 0 = kapalı.", float(SET.get("gpu_bloom")),
+                    lambda v: self.sset("gpu_bloom", round(v, 2)), 0.0, 2.0, lambda v: f"×{v:.2f}", C["gold"])
+        self.toggle("Kenar yumuşatma (FXAA)", "Tırtıklı kenarları yumuşatır; maliyeti çok düşüktür.", SET.get("gpu_fxaa"),
+                    lambda v: (SET.set("gpu_fxaa", v), self.changed()))
+        self.choice("Görüş mesafesi", "Yapı ve kayaların çizildiği en uzak mesafe (metre). Arazi her zaman çizilir.",
+                    [(v, auto(v) if v == "auto" else f"{v} m") for v in GC.VIEW_CHOICES], SET.get("gpu_view"),
+                    lambda v: (SET.set("gpu_view", v), self.changed()), 80)
+        self.choice("İç çözünürlük", "3B görüntünün çizildiği çözünürlük oranı. DİNAMİK: hedef FPS'i korumak için kendini ayarlar.",
+                    [(v, "OTO" if v == "auto" else "DİNAMİK" if v == 0 else f"%{int(v * 100)}") for v in GC.SCALE_CHOICES],
+                    SET.get("gpu_scale"), lambda v: (SET.set("gpu_scale", v), self.changed()), 80)
+        self.choice("Dinamik hedef FPS", "Yalnız iç çözünürlük DİNAMİK iken kullanılır.", [(v, str(v)) for v in GC.TARGET_CHOICES],
+                    SET.get("gpu_target"), lambda v: (SET.set("gpu_target", v), self.changed()), 104)
+        self.slider("Parçacık yoğunluğu (GPU)", "Toz izi, egzoz, kıvılcım, fırtına perdesi.", float(SET.get("gpu_particles")),
+                    lambda v: self.sset("gpu_particles", round(v, 2)), 0.25, 2.0, lambda v: f"×{v:.2f}")
+        self.toggle("Yapı iç mekânları", "Bir yapının paneli açıkken içini 3B göster.", SET.get("gpu_interiors"),
+                    lambda v: (SET.set("gpu_interiors", v), self.changed()))
 
     def _gpu_status(self):
         from ..engine import context as _ctx
