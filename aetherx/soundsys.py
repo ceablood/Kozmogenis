@@ -16,6 +16,7 @@ import math
 import time
 
 from .core import events, log
+from .engine.acoustics import Propagation, RetardedSource, spreading_gain
 
 CATS = {"ambient": "amb", "vehicle": "vehicle", "npc": "npc", "interaction": "sfx", "alert": "alert", "music": "music",
         "ui": "ui", "voice": "voice"}
@@ -33,6 +34,9 @@ class SoundSystem:
         self.loops = {}                           # anahtar -> {"ch", "want", "vol", "pos", "cat"}
         self.stats = {"played": 0, "skipped_far": 0, "skipped_repeat": 0, "skipped_limit": 0}
         self._subs = []
+        self.prop = Propagation()                 # ses ~240 m/s: uzak olaylar gecikmeyle duyulur (engine/acoustics.py)
+        self.rocket_src = RetardedSource()
+        self.pad = None                            # (x, z) — kalkış sesinin gecikmesi için
         self.bind()
 
     # ------------------------------------------------------------ düzeyler
@@ -62,7 +66,13 @@ class SoundSystem:
         return g, min(1.0, 1.0 - pan * 0.7), min(1.0, 1.0 + pan * 0.7)
 
     # ------------------------------------------------------------ tek seferlik
-    def play(self, cat, name, pos=None, vol=1.0, key=None, cooldown=0.25):
+    def play(self, cat, name, pos=None, vol=1.0, key=None, cooldown=0.25, from_pos=None):
+        """from_pos: sesin çıktığı yer (x, z) — verilirse ses, uzaklık / ses hızı kadar sonra çalar."""
+        if from_pos is not None:
+            lx, lz, _ = self.listener
+            d = math.hypot(from_pos[0] - lx, from_pos[1] - lz)
+            self.prop.schedule(d, lambda: self.play(cat, name, pos, vol, key, cooldown))
+            return None
         au = self.audio
         if not (au.ok and au.enabled):
             return None
@@ -112,6 +122,7 @@ class SoundSystem:
         L.update(want=True, vol=vol, pos=pos)
 
     def update(self, dt):
+        self.prop.update(dt)
         for key, L in list(self.loops.items()):
             ch = L["ch"]
             sp = self.spatial(L.get("pos")) if L.get("want") else None
@@ -123,6 +134,18 @@ class SoundSystem:
             v = max(0.0, min(1.0, L["vol"] * g * self.level(L["cat"])))
             ch.set_volume(v * l, v * r)
             L["want"] = False
+
+    def rocket(self, t, alt, vol=0.9):
+        """Uçan roketin döngüsü: dinleyici, roketin t_e anındaki sesini duyar (gecikmeli zaman, acoustics.py)."""
+        if self.pad is None:
+            return self.loop("rocket", "vehicle", "engine", None, vol)
+        self.rocket_src.record(t, (self.pad[0], alt, self.pad[1]))
+        lx, lz, _ = self.listener
+        h = self.rocket_src.heard(t, (lx, 0.0, lz))
+        if h is None:
+            return None                              # kalkış sesi henüz ulaşmadı
+        _te, r = h
+        return self.loop("rocket", "vehicle", "engine", None, vol * max(0.15, spreading_gain(r, 150.0)))
 
     def stop_all(self):
         for L in self.loops.values():
@@ -142,7 +165,7 @@ class SoundSystem:
         on("mission.accepted", lambda ev: self.play("interaction", "ping", None, 0.7))
         on("mission.completed", lambda ev: self.play("interaction", "levelup", None, 0.9))
         on("rocket.countdown", lambda ev: self.play("alert", "beep", None, 0.8))
-        on("rocket.liftoff", lambda ev: self.play("vehicle", "launch", None, 1.0))
+        on("rocket.liftoff", lambda ev: self.play("vehicle", "launch", None, 1.0, from_pos=self.pad))
         on("rocket.failed", lambda ev: self.play("alert", "fail", None, 0.9))
         on("rocket.launched", lambda ev: self.play("interaction", "success", None, 0.9))
         on("mars.rescued", lambda ev: self.play("alert", "alarm", None, 0.9))

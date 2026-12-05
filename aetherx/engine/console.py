@@ -33,6 +33,7 @@ Komutlar:
   reload [auto|all]     gölgelendiricileri yeniden derle (değişen kaynaklar); auto = kaydedince otomatik
   wb [dogal|dunya|goz|K]  beyaz dengesi: doğal (Mars ışığı), dunya (D65'e tam Bradford uyarlaması), goz (CIECAM02
                         kısmi uyarlama), K = elle renk sıcaklığı; argümansız: sahne ışığının renk sıcaklığı
+  sound [K]             Mars akustiği: ses hızı (sıcaklığa göre), gecikme, empedans farkı; bekleyen gecikmeli sesler
   dose [spe]            radyasyon dozimetresi (Curiosity RAD temelli): GCR oranı, güneş olayı, birikim, kariyer sınırı
   seismo [test M km]    sismometre: son marsquake'ler (Mw, kaynak, S−P, yer hızı); test = elle olay (anında)
   rover                 teramekanik: zemin türü, tekerlek gömülmesi, patinaj, bu zeminde tırmanılabilir en dik eğim
@@ -81,7 +82,7 @@ class Console:
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
                      "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "pick", "export", "sky",
-                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "clear"):
+                     "pano", "panels", "reload", "rover", "rec", "seismo", "wb", "dose", "sound", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -363,6 +364,17 @@ class Console:
                 return self.err(str(ex))
             v.wb.update(v.r.env, 1.0)
         self.out(v.wb.describe(v.r.env), "info")
+
+    def c_sound(self, T=None):
+        from . import acoustics as A
+        self.out(A.describe(float(T) if T else 240.0), "info")
+        try:
+            from .. import soundsys
+            snd = soundsys.SOUND
+        except Exception:
+            snd = None
+        if snd is not None:
+            self.out(f"yolda {len(snd.prop.queue)} gecikmeli ses · kalkış rampası {snd.pad}", "info")
 
     def c_dose(self, action=None):
         from .radiation import NPC_INDOOR

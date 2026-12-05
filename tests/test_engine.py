@@ -651,6 +651,35 @@ class RecorderTest(unittest.TestCase):
         np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
 
 
+class AcousticsTest(unittest.TestCase):
+    def test_speed_delay_and_retarded_time(self):
+        from aetherx.engine import acoustics as A
+        self.assertAlmostEqual(A.speed_of_sound(240.0), 244.0, delta=3.0)       # ölçülen ~240 m/s
+        self.assertAlmostEqual(A.speed_of_sound(293.0, 0.02897, 1.4), 343.0, delta=2.0)   # Dünya havası
+        self.assertAlmostEqual(A.impedance_db(), -19.3, delta=0.5)
+        pr = A.Propagation()
+        hit = []
+        self.assertAlmostEqual(pr.schedule(480.0, lambda: hit.append(1)), 2.0)
+        pr.update(1.9)
+        self.assertEqual(hit, [])
+        pr.update(0.2)
+        self.assertEqual(hit, [1])
+        pr.schedule(1.0, lambda: hit.append(2))                    # 4 ms: hemen
+        self.assertEqual(hit, [1, 2])
+        src = A.RetardedSource()
+        L = (960.0, 0.0, 0.0)                                       # rampadan 960 m: kalkış 4 sn sonra duyulur
+        for i in range(0, 201):
+            t = i * 0.1
+            src.record(t, (0.0, 0.5 * 20.0 * t * t, 0.0))          # 20 m/s² ivmeli tırmanış
+        src2 = A.RetardedSource()
+        src2.record(0.0, (0.0, 0.0, 0.0))
+        src2.record(3.0, (0.0, 90.0, 0.0))
+        self.assertIsNone(src2.heard(3.0, L))                       # 3 sn: ses yolda
+        te, r = src.heard(20.0, L)
+        self.assertAlmostEqual(20.0 - te, r / A.C_LOW, delta=1e-3)  # gecikmeli zaman denklemi
+        self.assertLess(te, 20.0 - 4.0)
+
+
 class RadiationTest(unittest.TestCase):
     def test_rates_and_shielding(self):
         from aetherx.engine import radiation as R
@@ -1103,6 +1132,8 @@ class MarsViewTest(unittest.TestCase):
         self.assertTrue(self.v.seismo.log and self.v.seismo.log[-1].felt)
         self.assertTrue(c.submit("seismo"))
         self.assertTrue(any("HİSSEDİLDİ" in ln for ln, _k in c.lines[-3:]), c.lines[-4:])
+        self.assertTrue(c.submit("sound"))
+        self.assertTrue(any("ses hızı" in ln for ln, _k in c.lines[-3:]))
         self.assertTrue(c.submit("dose spe"))
         self.assertTrue(c.submit("dose"))
         self.assertTrue(any("kariyer sınırı" in ln for ln, _k in c.lines[-3:]))

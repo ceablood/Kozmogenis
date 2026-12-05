@@ -839,8 +839,11 @@ class ExploreScene(Scene):
         if rv is not None and (rv.occupied or abs(rv.v) > 0.1):
             snd.loop("rover", "vehicle", "engine", None if rv.occupied else (rv.x, rv.z), 0.25 + 0.6 * min(1.0, abs(rv.v) / 8))
         a = self.ascent
+        if snd.pad is None:
+            pad = self.world.structure("pad")
+            snd.pad = (pad["x"], pad["z"]) if pad else None
         if a is not None and a.state == "flight" and a.throttle > 0:
-            snd.loop("rocket", "vehicle", "engine", None, 0.9)
+            snd.rocket(a.t, a.h, 0.9)
         col = self.modules.get("npcs")
         if col is not None:
             for n in col.npcs:
