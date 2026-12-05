@@ -462,6 +462,37 @@ def _tex_special(key, th):
         return t
     if key == "callisto":
         return tex_rocky(th, (58, 50, 44), (112, 98, 84), 200, 70, rays=0.5, rmax=0.07)
+    # ---- cüce gezegenler ve uyduları (New Horizons, Dawn, yer gözlemleri renklerine göre yaklaşık) ----
+    if key == "pluto":
+        t = tex_rocky(th, (120, 88, 70), (214, 186, 160), 300, 18, f=2.0)
+        # Tombaugh Regio / Sputnik Planitia: ekvator yakınında kalp biçimli parlak azot buzu (batı lobu düz, kratersiz)
+        heart = np.exp(-(((lon - 0.35) / 0.42) ** 2 + ((lat - 0.25) / 0.38) ** 2)) \
+            + 0.8 * np.exp(-(((lon - 0.95) / 0.34) ** 2 + ((lat - 0.15) / 0.36) ** 2))
+        t["rgb"] = mixa(t["rgb"], (246, 236, 222), np.clip(heart * 1.3, 0, 1))
+        # Cthulhu Macula: ekvator boyunca koyu kızıl kuşak (tolinler)
+        cth = np.exp(-(((lon + 1.2) / 0.9) ** 2 + ((lat + 0.12) / 0.22) ** 2))
+        t["rgb"] = mixa(t["rgb"], (72, 34, 24), np.clip(cth * 1.2, 0, 0.9))
+        return t
+    if key == "charon":
+        t = tex_rocky(th, (110, 108, 106), (178, 176, 172), 310, 26, f=2.2)
+        t["rgb"] = mixa(t["rgb"], (120, 58, 40), smoothstep(0.95, 1.35, lat) * 0.85)          # Mordor Macula
+        return t
+    if key == "eris":
+        t = tex_rocky(th, (214, 214, 216), (246, 246, 248), 320, 6, f=1.6)                    # metan buzu: çok parlak
+        return t
+    if key == "makemake":
+        n = fbm(x * 2.2, y * 2.2, z * 2.2, 4, 330)
+        return {"rgb": mix((150, 96, 66), (214, 170, 130), smoothstep(0.3, 0.7, n))}
+    if key == "haumea":
+        t = tex_rocky(th, (196, 198, 204), (236, 238, 242), 340, 8, f=1.8)                    # kristal su buzu
+        spot = np.exp(-(((lon - 2.0) / 0.35) ** 2 + (lat / 0.3) ** 2))                         # koyu kızıl leke
+        t["rgb"] = mixa(t["rgb"], (130, 70, 60), np.clip(spot, 0, 0.8))
+        return t
+    if key == "ceres":
+        t = tex_rocky(th, (78, 76, 74), (132, 130, 126), 240, 40, rays=0.3)
+        d = np.sqrt(((lon - 0.7) / 0.05) ** 2 + ((lat - 0.35) / 0.05) ** 2)                    # Occator: tuz lekeleri
+        t["rgb"] = mixa(t["rgb"], (250, 250, 246), np.clip(np.exp(-d * d) * 1.4, 0, 1))
+        return t
     if key == "ganymede":
         return tex_rocky(th, (92, 84, 76), (176, 168, 156), 210, 36, f=1.8, rays=0.3)
     return None
@@ -480,7 +511,7 @@ TEXFN = {"earth": tex_earth, "mars": tex_mars, "jupiter": tex_jupiter, "saturn":
          "neptune": tex_neptune, "venus": tex_venus, "sun": tex_sun}
 ATMO = {"earth": ((110, 170, 255), 0.9), "venus": ((255, 222, 150), 0.7), "mars": ((255, 170, 120), 0.3),
         "titan": ((255, 176, 90), 0.8), "jupiter": ((255, 226, 190), 0.25), "saturn": ((255, 232, 180), 0.25),
-        "uranus": ((170, 240, 250), 0.5), "neptune": ((100, 150, 255), 0.6)}
+        "uranus": ((170, 240, 250), 0.5), "neptune": ((100, 150, 255), 0.6), "pluto": ((120, 170, 255), 0.35)}
 _TEX = {}
 
 
@@ -858,7 +889,7 @@ def render_body(key, R, M, L, spin=0.0, t=0.0, th=256, ring=None, obl=1.0, emiss
 # ölçek yüksekliği (gezegen yarıçapı biriminde, görsel olarak abartılmış ama oranlar gerçeğe yakın sıralı):
 # Venüs kalın, Dünya ince ve mavi, Mars çok ince, gaz devleri yumuşak pus; havasız cisimlerde (Ay, Merkür) hale yok.
 HALO = {"earth": (0.045, 1.0), "venus": (0.07, 1.1), "mars": (0.025, 0.55), "titan": (0.09, 1.0), "jupiter": (0.035, 0.5),
-        "saturn": (0.035, 0.45), "uranus": (0.04, 0.6), "neptune": (0.045, 0.7)}
+        "saturn": (0.035, 0.45), "uranus": (0.04, 0.6), "neptune": (0.045, 0.7), "pluto": (0.03, 0.35)}
 _HALO_CACHE = {}
 
 
