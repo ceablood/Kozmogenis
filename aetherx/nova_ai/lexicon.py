@@ -90,9 +90,13 @@ BODY_ALIASES = {
     "neptune": ("neptun", "neptune", "neptuno", "нептун", "нептуне", "нептуна"),
     "triton": ("triton", "тритон"),
     "pluto": ("pluton", "pluto", "плутон", "плутоне", "плутона"),
+    "charon": ("charon", "haron", "caronte", "харон"),
+    "haumea": ("haumea", "хаумеа"),
+    "makemake": ("makemake", "макемаке"),
+    "eris": ("eris", "erida", "эрида", "эриды", "эриде"),
 }
 # "ay" Türkçede "month" da demek; yalnız gök cismi bağlamında (ya da ekli biçimde) kabul et.
-_AMBIG = {"ay", "sol", "io", "luna"}
+_AMBIG = {"ay", "sol", "io", "luna", "eris"}          # "eris": Türkçe "eriş-" (erişim) ile karışmasın
 _ALIAS_INDEX = sorted(((a, k) for k, al in BODY_ALIASES.items() for a in al), key=lambda x: -len(x[0]))
 
 
@@ -132,6 +136,8 @@ def _ambig_ok(alias, words, wi):
         return bool(ctx & space) or len(words) <= 2
     if alias == "luna":                                  # İspanyolca/İtalyanca "la luna", "de la luna"
         return (wi > 0 and words[wi - 1] in ("la", "de", "del", "a")) or bool(ctx & space) or len(words) <= 2
+    if alias == "eris":                                  # yalnız tam sözcük (Eris'in → "eris" + "in"); "erişim/erişir" değil
+        return words[wi] == "eris"
     if alias == "sol":                                   # İspanyolca "el sol / del sol" (Güneş); Mars günü "sol" değil
         return wi > 0 and words[wi - 1] in ("el", "del", "al")
     return bool(ctx & space) or len(words) <= 2

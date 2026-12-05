@@ -617,7 +617,7 @@ class NovaAI:
         if named:
             out += self.L((f" Bildiklerim: {named}.", f" I know about: {named}."))
         if n > 10:
-            out += self.L((" (Sayı yeni keşiflerle artıyor; 2024 itibarıyla.)", " (The count grows with new discoveries; as of 2024.)"))
+            out += self.L((" (Sayı yeni keşiflerle artıyor; Ağustos 2026 itibarıyla.)", " (The count grows with new discoveries; as of August 2026.)"))
         return out
 
     def a_atmo(self, b, nums=None, norm=""):

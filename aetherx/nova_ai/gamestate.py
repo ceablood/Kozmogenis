@@ -183,6 +183,30 @@ def colony_detail(ai, g, body):
                        f" Per hour: ore {_num(ai, rates['mine'], 1)}, research {_num(ai, rates['rp'], 1)} RP, food {_num(ai, rates['food'], 1)}."))
         if rates["food"] < 0:
             out += _L(ai, (" Yiyecek eksiye düşüyor: Ev ekle (her ev yiyecek üretir).", " Food is negative: add Houses (each house produces food)."))
+    ls = g.colony_life(body) if hasattr(g, "colony_life") else None
+    if ls:
+        vals = (_num(ai, ls["prod_kw"]), _num(ai, ls["use_kw"]), _num(ai, ls["energy"]), _num(ai, ls["energy_cap"]),
+                _num(ai, ls["o2"], 1), _num(ai, ls["o2_make"] - ls["o2_need"], 2), _num(ai, ls["water"]),
+                _num(ai, ls["dose_rate"], 2))
+        out += _L(ai, (" Enerji {0}/{1} kW, batarya {2}/{3} kWh; oksijen {4} kg ({5}/sa); su {6} kg; doz {7} mSv/gün.".format(*vals),
+                       " Power {0}/{1} kW, battery {2}/{3} kWh; oxygen {4} kg ({5}/h); water {6} kg; dose {7} mSv/day.".format(*vals)))
+        if ls["prod_kw"] < ls["use_kw"] and ls["energy"] < ls["energy_cap"] * 0.25:
+            out += _L(ai, (" Enerji yetmiyor: güneş paneli, batarya ya da fisyon reaktörü ekle (reaktör gece ve toz fırtınasından etkilenmez).",
+                           " Power is short: add solar panels, batteries or a fission reactor (a reactor ignores night and dust storms)."))
+        if ls["o2_make"] < ls["o2_need"]:
+            out += _L(ai, (" Oksijen azalıyor: Oksijen Üretici ya da Sera kur.", " Oxygen is falling: build an Oxygen Generator or a Greenhouse."))
+        if ls["dose_rate"] > 0.5:
+            out += _L(ai, (" Radyasyon yüksek: Radyasyon Kalkanı (regolit seti) habitat içindeki dozu düşürür.",
+                           " Radiation is high: a Radiation Shield (regolith berm) cuts the indoor dose."))
+        cr = ls.get("crisis")
+        if cr and cr["key"] == "dust":
+            out += _L(ai, (" Küresel toz fırtınası sürüyor: güneş üretimi %85 düştü.", " A global dust storm is under way: solar output is down 85%."))
+        elif cr and cr["key"] == "spe":
+            out += _L(ai, (" Güneş parçacık olayı sürüyor: radyasyon birkaç kat yüksek; kalkanların arkasında kalın.",
+                           " A solar particle event is under way: radiation is several times higher; stay behind the shields."))
+        nb = sum(ls["broken"].values())
+        if nb:
+            out += _L(ai, (f" {nb} bina arızalı: ONAR düğmesini kullan.", f" {nb} buildings are out of order: use REPAIR."))
     if c["happiness"] < 45:
         out += _L(ai, (" Mutluluk düşük: park, spor salonu ya da okul ekle.", " Happiness is low: add a park, gym or school."))
     return out

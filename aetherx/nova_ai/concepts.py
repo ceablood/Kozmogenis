@@ -87,8 +87,10 @@ CONCEPTS = {
     "life_support": (("yasam destek", "life support", "eclss", "oksijen", "oxygen", "su geri donusum", "co2"),
                      ("Yaşam destek sistemleri havayı, suyu ve sıcaklığı yönetir. ISS suyun ~%98'ini geri kazanır; oksijen suyun elektroliziyle üretilir.",
                       "Life support manages air, water and temperature. The ISS recovers ~98% of its water; oxygen comes from electrolysing water."),
-                     ("Kolonideki oksijen ve mutluluk değerleri bu sistemi temsil eder.",
-                      "Colony oxygen and happiness values stand in for this system.")),
+                     ("Kolonilerde enerji, oksijen, su ve radyasyon dengesi var: Oksijen Üretici, Buz Sondajı, Sera, Batarya, "
+                      "Güneş Paneli, Fisyon Reaktörü ve Radyasyon Kalkanı ile yönetilir.",
+                      "Colonies now balance power, oxygen, water and radiation, managed with the Oxygen Generator, Ice Drill, "
+                      "Greenhouse, Battery, Solar Panel, Fission Reactor and Radiation Shield.")),
     "microgravity": (("mikro yercekimi", "agirliksizlik", "microgravity", "weightless", "kemik", "kas"),
                      ("Uzun süre ağırlıksızlıkta kemik ayda ~%1-1,5 yoğunluk kaybeder, kaslar zayıflar, görme bozulabilir. Astronotlar günde ~2 saat egzersiz yapar.",
                       "In long-term weightlessness bones lose ~1-1.5% density per month, muscles weaken and vision can change. Astronauts exercise about 2 hours a day."),
@@ -153,6 +155,26 @@ CONCEPTS = {
     "reusable": (("yeniden kullanilabilir", "reusable", "booster inis", "falcon", "starship"),
                  ("Yeniden kullanılabilir roketler birinci kademeyi dikey indirip tekrar uçurarak maliyeti düşürür. Falcon 9 kademeleri 20'den fazla kez uçtu.",
                   "Reusable rockets land the first stage vertically and fly it again to cut cost. Falcon 9 boosters have flown more than 20 times."), None),
+    "evolution": (("evrim", "evolution", "turlesme", "speciation", "adaptif radyasyon", "adaptive radiation", "yakinsak evrim",
+                   "convergent evolution", "kriptobiyoz", "cryptobiosis", "biyoluminesans", "bioluminescence", "simbiyoz",
+                   "symbiosis", "sicakkanli", "warm blooded"),
+                  ("Evrim, kalıtsal özelliklerin nesiller boyunca seçilim ve sürüklenmeyle değişmesidir. Kitlesel yok oluşlardan sonra "
+                   "hayatta kalanlar hızla çeşitlenir (adaptif radyasyon; dinozorlardan sonra memeliler gibi); akraba olmayan soylar "
+                   "benzer biçimler geliştirebilir (yakınsak evrim; köpekbalığı ve yunus gibi).",
+                   "Evolution is change in inherited traits over generations, driven by selection and drift. After mass extinctions "
+                   "survivors diversify quickly (adaptive radiation, like mammals after the dinosaurs); unrelated lineages can "
+                   "evolve similar forms (convergent evolution, like sharks and dolphins)."),
+                  ("YAŞAM ekranında türler artık kriptobiyoz, UV pigmenti, sıcakkanlılık, biyolüminesans ve simbiyoz geliştirebilir; "
+                   "karaya çıkma ya da beslenme değişimi gibi büyük geçişler yapabilir.",
+                   "In the LIFE screen species can now evolve cryptobiosis, UV pigment, warm-bloodedness, bioluminescence and "
+                   "symbiosis, and make major transitions such as moving onto land or changing diet.")),
+    "dwarf_planet": (("cuce gezegen", "dwarf planet", "kuiper"),
+                     ("Cüce gezegen, Güneş'in çevresinde dolanan ve kendi çekimiyle yuvarlaklaşmış ama yörüngesini temizleyememiş "
+                      "cisimdir (IAU, 2006). Tanınan beş cüce gezegen vardır: Ceres, Plüton, Haumea, Makemake ve Eris.",
+                      "A dwarf planet orbits the Sun and is rounded by its own gravity but has not cleared its orbit (IAU, 2006). "
+                      "Five are recognised: Ceres, Pluto, Haumea, Makemake and Eris."),
+                     ("ATLAS beş cüce gezegeni ve dokuz uydusunu gerçek yörünge elemanlarıyla gösterir.",
+                      "The ATLAS shows all five dwarf planets and their nine moons with real orbital elements.")),
 }
 
 
@@ -211,6 +233,8 @@ CONCEPTS_ML = {
     "asteroid": ("komet", "comete", "cometa", "комет"),
     "telescope": ("teleskop", "telescopio", "телескоп"),
     "reusable": ("wiederverwendbar", "reutilisable", "reutilizable", "многоразов"),
+    "evolution": ("artbildung", "konvergente evolution", "adaptive radiation", "evolucion", "эволюц", "видообразован"),
+    "dwarf_planet": ("zwergplanet", "planete naine", "planeta enano", "карликов"),
 }
 for _k, _v in CONCEPTS_ML.items():
     _kws, _d, _g = CONCEPTS[_k]

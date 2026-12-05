@@ -29,7 +29,9 @@ NAMES = {   # gök cismi adları (de, fr, es, ru)
     "saturn": ("Saturn", "Saturne", "Saturno", "Сатурн"), "titan": ("Titan", "Titan", "Titán", "Титан"),
     "enceladus": ("Enceladus", "Encelade", "Encélado", "Энцелад"), "uranus": ("Uranus", "Uranus", "Urano", "Уран"),
     "neptune": ("Neptun", "Neptune", "Neptuno", "Нептун"), "triton": ("Triton", "Triton", "Tritón", "Тритон"),
-    "pluto": ("Pluto", "Pluton", "Plutón", "Плутон"),
+    "pluto": ("Pluto", "Pluton", "Plutón", "Плутон"), "charon": ("Charon", "Charon", "Caronte", "Харон"),
+    "haumea": ("Haumea", "Haumea", "Haumea", "Хаумеа"), "makemake": ("Makemake", "Makemake", "Makemake", "Макемаке"),
+    "eris": ("Eris", "Éris", "Eris", "Эрида"),
 }
 
 
