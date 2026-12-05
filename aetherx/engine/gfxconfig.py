@@ -16,6 +16,7 @@ Her değer gerçek bir düğmeye bağlıdır:
   gpu_autoexp   göz uyumu (exposure.AutoExposure; düşük kalitede kapalı)
   gpu_flare     mercek parlaması (lensflare.LensFlare; düşük kalitede kapalı)
   gpu_mblur     kamera hareket bulanıklığı (motionblur.MotionBlur; varsayılan kapalı)
+  gpu_taa       zamansal kenar yumuşatma (taa.TemporalAA; varsayılan kapalı, açıkken FXAA devre dışı)
 "auto" değeri olan alanlar kalite kademesinin varsayılanını korur.
 """
 from . import renderer as R
@@ -23,7 +24,7 @@ from .shadows import SIZES
 
 DEFAULTS = {"gpu_shadows": "auto", "gpu_ssao": True, "gpu_rays": True, "gpu_bloom": 1.0, "gpu_fxaa": True, "gpu_view": "auto",
             "gpu_scale": "auto", "gpu_target": 45, "gpu_particles": 1.0, "gpu_interiors": True,
-            "gpu_autoexp": True, "gpu_flare": True, "gpu_mblur": False}
+            "gpu_autoexp": True, "gpu_flare": True, "gpu_mblur": False, "gpu_taa": False}
 SHADOW_CHOICES = ("auto", 0, 1024, 2048, 3072)
 VIEW_CHOICES = ("auto", 160, 260, 420, 600)
 SCALE_CHOICES = ("auto", 0, 0.67, 0.8, 1.0)
@@ -96,6 +97,10 @@ class GpuGraphics:
         if mb and not r.post.mblur.enabled:
             r.post.mblur.reset = True
         r.post.mblur.enabled = mb
+        taa = bool(self.value("gpu_taa"))
+        if taa and not r.post.taa.enabled:
+            r.post.taa.reset = True
+        r.post.taa.enabled = taa
         vd = self.value("gpu_view")
         r.view_dist = R.VIEW_DIST.get(q, 300.0) if vd == "auto" else float(vd)
         view.cam.far = max(600.0, r.view_dist * 3.5)

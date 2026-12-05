@@ -31,7 +31,7 @@ import math
 import os
 
 GFX_KEYS = ("gpu_shadows", "gpu_ssao", "gpu_rays", "gpu_bloom", "gpu_fxaa", "gpu_view", "gpu_scale", "gpu_target",
-            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur")
+            "gpu_particles", "gpu_interiors", "gpu_autoexp", "gpu_flare", "gpu_mblur", "gpu_taa")
 VIEWS = ("normal", "depth", "ao", "bloom", "shadow", "lum", "rays", "flare")
 WEATHER = ("clear", "hazy", "regional", "global", "auto")
 

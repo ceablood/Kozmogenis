@@ -523,6 +523,24 @@ class MarsViewTest(unittest.TestCase):
             v.devils.devils.clear()
             v.devils.enabled = False
 
+    def test_taa_jitter_and_history(self):
+        from aetherx.engine.taa import halton
+        self.assertAlmostEqual(halton(1, 2), 0.5)
+        self.assertAlmostEqual(halton(2, 3), 2 / 3)
+        self._with_gfx(gpu_taa=True)
+        v = self.v
+        jit = set()
+        for _ in range(4):
+            v.sync(1 / 30)
+            v.render(self.fb, (320, 180))
+            jit.add(v.r.post.taa.jitter)
+        self.assertTrue(v.r.post.taa.last_active)
+        self.assertGreaterEqual(len(jit), 4)                     # her kare farklı piksel altı kaydırma
+        P = v.r._frame["u_proj"]
+        self.assertNotAlmostEqual(float(P[0, 2]), 0.0, places=6)  # izdüşüm kaydırılmış
+        a = np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3]
+        self.assertGreater(a.astype(np.int16).std(), 3.0)
+
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
         self.ex._hour = 11.0

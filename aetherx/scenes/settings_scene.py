@@ -194,6 +194,9 @@ class SettingsScene(Scene):
                     SET.get("gpu_flare"), lambda v: (SET.set("gpu_flare", v), self.changed()))
         self.toggle("Hareket bulanıklığı", "Hızlı kamera dönüşlerinde film kamerası bulanıklığı (180° deklanşör).",
                     SET.get("gpu_mblur"), lambda v: (SET.set("gpu_mblur", v), self.changed()))
+        self.toggle("Zamansal kenar yumuşatma (TAA)", "Kareler arası birikimle daha pürüzsüz kenarlar; hareketli nesnelerde "
+                    "hafif iz bırakabilir. Açıkken FXAA kapanır.", SET.get("gpu_taa"),
+                    lambda v: (SET.set("gpu_taa", v), self.changed()))
 
     def _gpu_status(self):
         from ..engine import context as _ctx

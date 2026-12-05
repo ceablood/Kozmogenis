@@ -93,6 +93,7 @@ class Renderer:
         self._frame = {}
         self.cam = None
         self.exposure_ev = 0.0                # fotoğraf kipi EV kaydırması
+        self._vp_clean = None
         self._was_indoor = False
         self._last_post = None
 
@@ -124,6 +125,11 @@ class Renderer:
 
     def _prep_frame(self, cam, env):
         view, proj, vp, ivp = cam.matrices()
+        self._vp_clean = vp                       # kaydırmasız VP: ayıklama, TAA/hareket bulanıklığı yeniden izdüşümü
+        if self.post.taa.enabled:
+            proj = self.post.taa.jitter_proj(proj, self.size)
+            vp = proj @ view
+            ivp = M.inverse(vp)
         self._frame = {
             "u_view": view, "u_proj": proj, "u_view_proj": vp, "u_inv_view_proj": ivp,
             "u_cam_pos": tuple(cam.pos), "u_sun_dir": tuple(env.sun_dir), "u_sun_color": tuple(env.sun_color),
@@ -179,12 +185,13 @@ class Renderer:
         cam.aspect = self.size[0] / self.size[1]
         env = self.env
         view, proj, vp = self._prep_frame(cam, env)
+        vp_clean = self._vp_clean
         if indoor is not None:
             self._frame.update(u_sun_color=(0.0, 0.0, 0.0), u_sky_up=tuple(indoor.get("ambient_up", (0.06, 0.06, 0.07))),
                                u_sky_down=tuple(indoor.get("ambient_down", (0.03, 0.028, 0.025))), u_dust=0.0)
         else:
             self.probe.update(env)
-        frustum = M.Frustum(vp)
+        frustum = M.Frustum(vp_clean)
         sec = self.prof.section if self.prof is not None else _null_section
         # 1) gölgeler
         with sec("gölge"):
@@ -196,7 +203,7 @@ class Renderer:
         t2 = time.perf_counter()
         # 3) son işlem
         with sec("son işlem"):
-            self._post_pass(cam, env, vp, proj, target_fb, target_size, flip, indoor)
+            self._post_pass(cam, env, vp_clean, proj, target_fb, target_size, flip, indoor)
         t3 = time.perf_counter()
         st = dict(scene.stats)
         st.update(draw_calls=dc, triangles=tris, ms_shadow=(t1 - t0) * 1000, ms_scene=(t2 - t1) * 1000,

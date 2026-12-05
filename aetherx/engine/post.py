@@ -59,6 +59,8 @@ class PostFX:
         self.flare = LensFlare(ctx, res)
         self.flare.enabled = quality in ("high", "ultra")
         self.mblur = MotionBlur(ctx, res)
+        from .taa import TemporalAA
+        self.taa = TemporalAA(ctx, res)
         self.one = ctx.texture((1, 1), 4, dtype="f4", data=np.ones(4, F32).tobytes())   # kapalı etkiler için yer tutucu
         self.black = ctx.texture((1, 1), 4, dtype="f1", data=bytes(4))
         self.dt = 1.0 / 60.0
@@ -114,6 +116,8 @@ class PostFX:
         ctx.disable(ctx.BLEND)
         w, h = hdr.size
         self.resize(w, h)
+        if vp is not None:                                   # TAA en başta: sonraki geçişler yumuşatılmış HDR'yi görür
+            hdr = self.taa.run(self, hdr, depth, vp)
         hs = self.ao.size
         if self.ssao and self.ao_k > 0:
             self._pass(self.p_ssao, self.ao_raw_fb, hs, u_depth=depth, u_proj=cam_proj, u_inv_proj=M.inverse(cam_proj),
@@ -161,7 +165,7 @@ class PostFX:
                    u_autoexp=ae if ae is not None else self.one, u_auto_on=1.0 if ae is not None else 0.0,
                    u_flare=flare if flare is not None else self.black, u_flare_k=self.flare.strength if flare is not None else 0.0)
         self._pass(self.p_fxaa, target_fb, target_size, u_src=self.ldr, u_texel=(1.0 / w, 1.0 / h),
-                   u_on=1.0 if self.fxaa else 0.0)
+                   u_on=1.0 if (self.fxaa and not self.taa.last_active) else 0.0)
         if self.debug_view:
             self._debug(hdr, depth, target_fb, target_size, rays_on)
 
