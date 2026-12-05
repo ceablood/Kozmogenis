@@ -54,7 +54,9 @@ class Mind:
         cur = {"success": st.get("success", 0), "fail": st.get("fail", 0), "partial": st.get("partial", 0),
                "ach": len(g.s.get("achievements", [])), "level": g.s["agency"]["level"],
                "research": len(g.s["research"]["done"]),
-               "cols": sum(1 for c in g.s["colonies"].values() if c)}
+               "cols": sum(1 for c in g.s["colonies"].values() if c),
+               "crises": sum(1 for c in g.s["colonies"].values() if c and c.get("crisis")),
+               "broken": sum(sum(c.get("broken", {}).values()) for c in g.s["colonies"].values() if c)}
         if prev:
             if cur["success"] > prev["success"]:
                 self.bump("joy", 0.35); self.bump("pride", 0.3); self.bump("worry", -0.2)
@@ -64,6 +66,10 @@ class Mind:
                 self.bump("worry", 0.1); self.bump("curiosity", 0.1)
             if cur["ach"] > prev["ach"] or cur["level"] > prev["level"] or cur["cols"] > prev["cols"]:
                 self.bump("pride", 0.4); self.bump("joy", 0.25)
+            if cur["crises"] > prev.get("crises", 0) or cur["broken"] > prev.get("broken", 0):
+                self.bump("worry", 0.3); self.bump("joy", -0.1)          # koloni krizi ya da arıza
+            if cur["broken"] < prev.get("broken", 0):
+                self.bump("joy", 0.15); self.bump("worry", -0.15)        # onarım
             if cur["research"] > prev["research"]:
                 self.bump("curiosity", 0.3); self.bump("joy", 0.1)
         self._seen = cur
@@ -79,6 +85,8 @@ class Mind:
         if g.money < 500:
             self.bump("worry", 0.015)
         cols = [c for c in g.s["colonies"].values() if c]
+        if any(c.get("o2", 1.0) <= 0.0 for c in cols):
+            self.bump("worry", 0.04)                                     # oksijensiz koloni: en ciddi durum
         if cols and min(c["happiness"] for c in cols) < 35:
             self.bump("worry", 0.01); self.bump("sadness", 0.005)
 

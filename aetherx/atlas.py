@@ -39,7 +39,7 @@ def U(v, unit, dec=0, suffix=None):
 
 
 RETRO = ("(ters yönde)", "(retrograde)", "(rückläufig)", "(rétrograde)", "(retrógrado)", "(обратное)")
-CATS = [("star", "YILDIZ"), ("rocky", "KAYAÇ GEZEGENLER"), ("gas", "GAZ GEZEGENLER")]
+CATS = [("star", "YILDIZ"), ("rocky", "KAYAÇ GEZEGENLER"), ("gas", "GAZ GEZEGENLER"), ("dwarf", "CÜCE GEZEGENLER")]
 
 
 def M(key, name, tex, d, a, p, disp, rpx, year, by, info, inc=0.0, ph=0.0, lead=None, d_dec=0):
@@ -236,6 +236,55 @@ OTHER_MOONS = {
     ],
 }
 
+# Cüce gezegenlerin uyduları. Küçük uyduların çapları düzensiz biçim yüzünden yaklaşıktır; MK2'nin yörüngesi
+# henüz belirlenmedi (değerler tahmini, bilgi metninde belirtildi).
+DWARF_MOONS = {
+    "pluto": [
+        _moon("charon", "Charon", "charon", 1212, 19591, 6.387, 2.2, 12, 1978, "James Christy",
+              "Plüton'un çapının yarısından büyüktür; ikisi ortak kütle merkezleri çevresinde döner, bu yüzden çoğu zaman 'çift cüce gezegen' denir. İkisi de birbirine hep aynı yüzünü gösterir. Kuzey kutbundaki kızıl bölge (Mordor Macula), Plüton'dan kaçan metanın donup ışıkla kızarmasıyla oluşur.",
+              "More than half Pluto's diameter; the two circle a shared centre of mass, so they are often called a 'double dwarf planet'. Each always shows the other the same face. Its reddish north pole (Mordor Macula) forms when methane escaping Pluto freezes there and is reddened by light.",
+              "Mehr als halb so groß wie Pluto; beide kreisen um einen gemeinsamen Schwerpunkt, weshalb oft von einem „Doppel-Zwergplaneten“ die Rede ist. Beide wenden einander stets dieselbe Seite zu. Die rötliche Nordpolregion (Mordor Macula) entsteht, wenn von Pluto entweichendes Methan dort gefriert und vom Licht rötlich verfärbt wird."),
+        _moon("styx", "Styx", "ice", 16, 42656, 20.16, 3.0, 2, 2012, "Mark Showalter (Hubble)",
+              "Plüton'un en küçük uydusudur; uzunluğu yaklaşık 16 km'dir. Hubble görüntülerinde bulundu.",
+              "Pluto's smallest moon, about 16 km long. It was found in Hubble images.",
+              "Plutos kleinster Mond, etwa 16 km lang. Er wurde auf Hubble-Aufnahmen entdeckt.", ph=1.1),
+        _moon("nix", "Nix", "ice", 50, 48694, 24.85, 3.4, 3, 2005, "Hal Weaver, Alan Stern (Hubble)",
+              "Yaklaşık 50 km uzunluğunda düzensiz bir uydu. Charon'la birlikte döndüğü için dönüşü kaotiktir: ekseni öngörülemez biçimde yalpalar.",
+              "An irregular moon about 50 km long. Because it orbits the Pluto–Charon pair, its spin is chaotic: its axis tumbles unpredictably.",
+              "Ein unregelmäßiger, etwa 50 km langer Mond. Weil er das Paar Pluto–Charon umkreist, rotiert er chaotisch: seine Achse taumelt unvorhersehbar.", ph=2.6),
+        _moon("kerberos", "Kerberos", "dark", 19, 57783, 32.17, 3.8, 2, 2011, "Mark Showalter (Hubble)",
+              "New Horizons onu iki loblu, kardan adama benzer bir cisim olarak görüntüledi; yaklaşık 19 km boyundadır.",
+              "New Horizons showed it as a two-lobed body shaped like a snowman, about 19 km long.",
+              "New Horizons zeigte ihn als zweilappigen, schneemannförmigen Körper von etwa 19 km Länge.", ph=4.0),
+        _moon("hydra", "Hydra", "ice", 51, 64738, 38.20, 4.2, 3, 2005, "Hal Weaver, Alan Stern (Hubble)",
+              "Plüton'un en dıştaki uydusudur. Yüzeyi neredeyse saf su buzundan oluştuğu için çok parlaktır.",
+              "Pluto's outermost moon. Its surface is almost pure water ice, which makes it very bright.",
+              "Plutos äußerster Mond. Seine Oberfläche besteht fast aus reinem Wassereis und ist daher sehr hell.", ph=5.3),
+    ],
+    "haumea": [
+        _moon("namaka", "Namaka", "ice", 170, 25657, 18.28, 2.6, 4, 2005, "Michael Brown ekibi (Keck)",
+              "Haumea'nın küçük ve iç uydusudur; yaklaşık 170 km çapında olduğu tahmin edilir. Yörüngesi Hiʻiaka'nın çekimiyle bozulur.",
+              "Haumea's small inner moon, estimated at about 170 km across. Its orbit is perturbed by Hiʻiaka's gravity.",
+              "Haumeas kleiner innerer Mond, geschätzt etwa 170 km groß. Seine Bahn wird von der Schwerkraft Hiʻiakas gestört."),
+        _moon("hiiaka", "Hiʻiaka", "ice", 320, 49880, 49.12, 3.6, 6, 2005, "Michael Brown ekibi (Keck)",
+              "Haumea'nın büyük dış uydusu; çapının yaklaşık 320 km olduğu tahmin edilir. Yüzeyinde kristal su buzu vardır. Haumea'nın iki uydusunun da geçmişteki bir çarpışmanın parçaları olduğu düşünülür.",
+              "Haumea's larger outer moon, estimated at about 320 km across, with crystalline water ice on its surface. Both of Haumea's moons are thought to be fragments of an ancient collision.",
+              "Haumeas größerer äußerer Mond, geschätzt etwa 320 km groß, mit kristallinem Wassereis an der Oberfläche. Beide Haumea-Monde gelten als Bruchstücke einer frühen Kollision.", ph=2.0),
+    ],
+    "makemake": [
+        _moon("mk2", "MK2 (S/2015 (136472) 1)", "dark", 175, 21000, 12.4, 2.6, 4, 2016, "Alex Parker (Hubble)",
+              "Makemake'nin bilinen tek uydusu; yaklaşık 175 km çapında ve çok koyu olduğu düşünülür. Yörüngesi henüz kesin belirlenmedi; burada gösterilen uzaklık ve dolanma süresi tahminidir.",
+              "Makemake's only known moon, about 175 km across and thought to be very dark. Its orbit has not yet been pinned down; the distance and period shown here are estimates.",
+              "Makemakes einziger bekannter Mond, etwa 175 km groß und vermutlich sehr dunkel. Seine Bahn ist noch nicht genau bestimmt; Abstand und Umlaufzeit sind hier Schätzwerte."),
+    ],
+    "eris": [
+        _moon("dysnomia", "Dysnomia", "dark", 615, 37273, 15.79, 2.8, 8, 2005, "Michael Brown ekibi (Keck)",
+              "Eris'in tek uydusu; çapı yaklaşık 615 km'dir. 2023'te yapılan bir çalışma, Eris'in kendi ekseni çevresindeki dönüşünün Dysnomia'nın dolanma süresine (≈15,8 gün) kilitlendiğini gösterdi — Plüton ile Charon'daki gibi.",
+              "Eris's only moon, about 615 km across. A 2023 study showed that Eris's spin is locked to Dysnomia's orbital period (≈15.8 days), as with Pluto and Charon.",
+              "Der einzige Mond der Eris, etwa 615 km groß. Eine Studie von 2023 zeigte, dass die Rotation der Eris an Dysnomias Umlaufzeit (≈15,8 Tage) gebunden ist – wie bei Pluto und Charon."),
+    ],
+}
+
 
 def B(key, name, cat, R, au, period, rot_h, tilt, obl, facts, info, moons=(), ring=None, count=None):
     """R: genel görünümde yarıçap (px), au: Güneş'e uzaklık, period: yıl, rot_h: dönüş (saat, eksi=ters)."""
@@ -322,6 +371,52 @@ BODIES = [
         "en": "The most distant planet from the Sun and invisible to the naked eye; it was discovered in 1846 after its position was predicted mathematically. With winds reaching 2,100 km/h it has the fiercest storms in the Solar System. Like Uranus it is counted among the gas planets and is also known as an 'ice giant'. Its largest moon, Triton, orbits backwards.",
         "de": "Der sonnenfernste Planet, mit bloßem Auge nicht zu erkennen; er wurde 1846 entdeckt, nachdem man seine Position rechnerisch vorhergesagt hatte. Mit Windgeschwindigkeiten von bis zu 2.100 km/h weist er die heftigsten Stürme des Sonnensystems auf. Wie Uranus wird er den Gasplaneten zugerechnet und überdies als „Eisriese“ geführt. Sein größter Mond Triton umläuft ihn rückläufig."},
       moons=OTHER_MOONS["neptune"], ring="neptune"),
+    B("ceres", {"tr": "Ceres", "en": "Ceres", "de": "Ceres", "fr": "Cérès", "es": "Ceres", "ru": "Церера"}, "dwarf", 4,
+      2.767, 4.60, 9.07, 4.0, 1.0, [
+        ("Çap", U(939, "km")), ("Güneş'e uzaklık", U(414, "mkm")), ("Yörünge süresi", U(4.6, "y", 1)),
+        ("Dönüş süresi", U(9.07, "h", 2)), ("Uydu sayısı", "0"), ("Sıcaklık", U(-105, "c")),
+        ("Yerçekimi", U(0.28, "g", 2)), ("Keşfedilme", "1801, Giuseppe Piazzi")], {
+        "tr": "Asteroit kuşağının en büyük cismidir ve kuşaktaki toplam kütlenin yaklaşık üçte birini tek başına taşır. 1801'de keşfedildiğinde gezegen sayıldı; 2006'dan beri cüce gezegendir. NASA'nın Dawn aracı 2015–2018 arasında yörüngesinde kaldı ve Occator kraterindeki parlak lekelerin yeraltından sızan tuzlu sudan kalan sodyum karbonat olduğunu gösterdi.",
+        "en": "The largest object in the asteroid belt, holding about a third of the belt's total mass. It was counted as a planet when it was discovered in 1801 and has been a dwarf planet since 2006. NASA's Dawn orbited it from 2015 to 2018 and showed that the bright spots in Occator crater are sodium carbonate left by brine seeping up from below.",
+        "de": "Das größte Objekt des Asteroidengürtels; es vereint rund ein Drittel der Gesamtmasse des Gürtels. Bei seiner Entdeckung 1801 galt es als Planet, seit 2006 ist es ein Zwergplanet. Die NASA-Sonde Dawn umkreiste es von 2015 bis 2018 und zeigte, dass die hellen Flecken im Krater Occator aus Natriumcarbonat bestehen, das aus aufsteigender Salzlösung zurückblieb."}),
+    B("pluto", {"tr": "Plüton", "en": "Pluto", "de": "Pluto", "fr": "Pluton", "es": "Plutón", "ru": "Плутон"}, "dwarf", 5,
+      39.48, 247.9, -153.3, 122.5, 1.0, [
+        ("Çap", U(2377, "km")), ("Güneş'e uzaklık", U(5.9, "bkm", 1)), ("Yörünge süresi", U(248, "y")),
+        ("Dönüş süresi", U(6.39, "d", 2, RETRO)), ("Uydu sayısı", "5"), ("Sıcaklık", U(-229, "c")),
+        ("Yerçekimi", U(0.62, "g", 2)), ("Keşfedilme", "1930, Clyde Tombaugh")], {
+        "tr": "1930'dan 2006'ya kadar dokuzuncu gezegen sayıldı; Uluslararası Astronomi Birliği 2006'da 'cüce gezegen' sınıfını tanımlayınca bu gruba alındı. NASA'nın New Horizons aracı 2015'te yanından geçti ve 1.000 km genişliğindeki kalp biçimli azot buzu ovası Sputnik Planitia'yı, su buzundan dağları ve ince, mavi pus katmanlı atmosferini görüntüledi. Basık yörüngesi yüzünden 248 yıllık turunun yaklaşık 20 yılında Neptün'den daha yakındır.",
+        "en": "Counted as the ninth planet from 1930 to 2006; it joined the new 'dwarf planet' class when the International Astronomical Union defined it in 2006. NASA's New Horizons flew past in 2015 and imaged Sputnik Planitia, a 1,000 km heart-shaped plain of nitrogen ice, mountains of water ice and a thin atmosphere with blue haze layers. Because its orbit is so elongated, it is closer to the Sun than Neptune for about 20 years of its 248-year circuit.",
+        "de": "Von 1930 bis 2006 galt er als neunter Planet; als die Internationale Astronomische Union 2006 die Klasse der Zwergplaneten festlegte, wurde er ihr zugeordnet. Die NASA-Sonde New Horizons flog 2015 an ihm vorbei und bildete Sputnik Planitia ab, eine 1.000 km breite, herzförmige Ebene aus Stickstoffeis, dazu Berge aus Wassereis und eine dünne Atmosphäre mit blauen Dunstschichten. Wegen seiner stark elliptischen Bahn ist er während etwa 20 Jahren seines 248-jährigen Umlaufs sonnennäher als Neptun."},
+      moons=DWARF_MOONS["pluto"]),
+    B("haumea", {"tr": "Haumea", "en": "Haumea", "de": "Haumea", "fr": "Hauméa", "es": "Haumea", "ru": "Хаумеа"}, "dwarf", 5,
+      43.1, 284.0, 3.92, 0.0, 0.5, [
+        ("Boyut", {"tr": "≈ 2.322 × 1.704 × 1.026 km", "en": "≈ 2,322 × 1,704 × 1,026 km", "de": "≈ 2.322 × 1.704 × 1.026 km"}),
+        ("Güneş'e uzaklık", U(6.45, "bkm", 2)), ("Yörünge süresi", U(284, "y")), ("Dönüş süresi", U(3.92, "h", 2)),
+        ("Uydu sayısı", "2"), ("Halka", {"tr": "var (2017'de bulundu)", "en": "yes (found in 2017)", "de": "ja (2017 entdeckt)"}),
+        ("Sıcaklık", U(-241, "c")), ("Keşfedilme", "2004–2005")], {
+        "tr": "Güneş Sistemi'nde çapı 1.000 km'yi aşan cisimler arasında en hızlı dönenidir: bir günü yalnızca 3 saat 55 dakikadır. Bu hızlı dönüş onu yumurta gibi uzatmıştır. 2017'de bir yıldızın önünden geçerken çevresinde bir halka bulundu; halkası olduğu bilinen ilk Neptün ötesi cisimdir. Keşfi iki ekip arasında tartışmalıdır (Brown ekibi ve Ortiz ekibi). [Atlas görünümünde basık bir küre olarak çizilir; gerçek biçimi üç eksenli elipsoittir.]",
+        "en": "Among bodies more than 1,000 km across, it spins fastest in the Solar System: its day is only 3 h 55 min. The rapid spin has stretched it into an egg shape. In 2017, while it passed in front of a star, a ring was found around it, the first known around a trans-Neptunian object. Credit for its discovery is disputed between two teams (Brown's and Ortiz's). [The atlas draws it as a flattened sphere; its real shape is a triaxial ellipsoid.]",
+        "de": "Unter den Körpern mit mehr als 1.000 km Durchmesser rotiert er im Sonnensystem am schnellsten: Ein Tag dauert nur 3 Std. 55 Min. Die rasche Drehung hat ihn eiförmig gestreckt. 2017 wurde bei einer Sternbedeckung ein Ring um ihn entdeckt – der erste bekannte Ring eines transneptunischen Objekts. Die Entdeckung ist zwischen zwei Teams umstritten (Brown und Ortiz). [Der Atlas zeigt ihn als abgeplattete Kugel; tatsächlich ist er ein dreiachsiges Ellipsoid.]"},
+      moons=DWARF_MOONS["haumea"]),
+    B("makemake", {"tr": "Makemake", "en": "Makemake", "de": "Makemake", "fr": "Makémaké", "es": "Makemake", "ru": "Макемаке"},
+      "dwarf", 5, 45.4, 305.0, 22.83, 0.0, 1.0, [
+        ("Çap", {"tr": "≈ 1.430 km", "en": "≈ 1,430 km", "de": "≈ 1.430 km"}), ("Güneş'e uzaklık", U(6.8, "bkm", 1)),
+        ("Yörünge süresi", U(305, "y")), ("Dönüş süresi", U(22.83, "h", 2)), ("Uydu sayısı", "1"),
+        ("Sıcaklık", U(-239, "c")), ("Keşfedilme", "2005, Michael Brown ekibi")], {
+        "tr": "Kuiper Kuşağı'nın en parlak cisimlerinden biridir; kızılımsı-kahverengi yüzeyi metan ve etan buzuyla kaplıdır. Paskalya Adası halkının yaratıcı tanrısının adını taşır, çünkü Paskalya'dan kısa süre sonra bulunmuştur. Uydusu MK2 2016'da Hubble görüntülerinde fark edildi.",
+        "en": "One of the brightest objects in the Kuiper Belt; its reddish-brown surface is coated with methane and ethane ice. It is named after the creator god of the Rapa Nui (Easter Island) people because it was found shortly after Easter. Its moon MK2 was spotted in Hubble images in 2016.",
+        "de": "Eines der hellsten Objekte im Kuipergürtel; seine rötlich-braune Oberfläche ist mit Methan- und Ethaneis bedeckt. Benannt ist er nach dem Schöpfergott der Rapa Nui (Osterinsel), weil er kurz nach Ostern entdeckt wurde. Sein Mond MK2 wurde 2016 auf Hubble-Aufnahmen entdeckt."},
+      moons=DWARF_MOONS["makemake"]),
+    B("eris", {"tr": "Eris", "en": "Eris", "de": "Eris", "fr": "Éris", "es": "Eris", "ru": "Эрида"}, "dwarf", 5,
+      67.7, 557.0, 379.0, 0.0, 1.0, [
+        ("Çap", U(2326, "km")), ("Güneş'e uzaklık", U(10.1, "bkm", 1)), ("Yörünge süresi", U(557, "y")),
+        ("Dönüş süresi", U(15.79, "d", 2)), ("Uydu sayısı", "1"),
+        ("Sıcaklık", {"tr": "−243 … −217 °C", "en": "−243 to −217 °C", "de": "−243 bis −217 °C"}),
+        ("Yerçekimi", U(0.82, "g", 2)), ("Keşfedilme", "2005, Brown, Trujillo, Rabinowitz")], {
+        "tr": "Plüton'dan biraz küçük ama yaklaşık %27 daha ağırdır. 2005'teki keşfi 'gezegen nedir?' tartışmasını başlattı ve 2006'da hem kendisinin hem Plüton'un cüce gezegen sayılmasına yol açtı. Yörüngesi çok basık ve 44° eğiktir: Güneş'e uzaklığı 38 ile 98 AB arasında değişir. Yüzeyi donmuş metandan dolayı neredeyse kar kadar parlaktır.",
+        "en": "Slightly smaller than Pluto but about 27% more massive. Its discovery in 2005 started the 'what is a planet?' debate and led in 2006 to both it and Pluto being classed as dwarf planets. Its orbit is highly elongated and tilted by 44°: its distance from the Sun ranges from 38 to 98 AU. Frozen methane makes its surface nearly as bright as snow.",
+        "de": "Etwas kleiner als Pluto, aber rund 27 % massereicher. Ihre Entdeckung 2005 löste die Debatte „Was ist ein Planet?“ aus und führte 2006 dazu, dass sie und Pluto als Zwergplaneten eingestuft wurden. Ihre Bahn ist stark elliptisch und um 44° geneigt: Der Sonnenabstand schwankt zwischen 38 und 98 AE. Gefrorenes Methan lässt ihre Oberfläche beinahe so hell wie Schnee erscheinen."},
+      moons=DWARF_MOONS["eris"]),
 ]
 BODY = {b["key"]: b for b in BODIES}
 

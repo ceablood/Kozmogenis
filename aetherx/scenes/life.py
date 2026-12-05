@@ -533,6 +533,10 @@ class LifeScene(Scene):
                 draw_text(surf, k, (x0, y), 12, C["text_dim"])
                 draw_text(surf, str(v), (r2.right - 18, y), 12, C["text"], bold=True, anchor="topright")
                 y += 18
+            ad = g.adaptations()
+            if ad:
+                draw_text(surf, "Uyarlamalar: " + ", ".join(ad), (x0, y), 11, C["gold"], max_w=r2.w - 36)
+                y += 16
             if s.kingdom == "hayvan":
                 f0 = max(70.0, min(7000.0, 900.0 * 10 ** (-0.6 * (g.size + 1.0))))
                 draw_text(surf, f"Ses profili: ~{f0:.0f} Hz temel frekans (beden boyundan)", (x0, y + 2), 11, C["cyan"], max_w=r2.w - 36)
@@ -602,7 +606,10 @@ class LifeScene(Scene):
         r = pygame.Rect(KX, KY, 780, KH)
         glass_panel(surf, r, C["gold"], 175, 16)
         draw_text(surf, "GEZEGENİN BİYOLOJİK TARİHİ", (r.x + 20, r.y + 14), 16, C["gold"], bold=True)
-        items = sorted(w.timeline, key=lambda e: e[0])
+        key = (id(w), id(w.timeline), len(w.timeline))
+        if getattr(self, "_tl_key", None) != key:              # her karede binlerce kaydı yeniden sıralama
+            self._tl_key, self._tl_sorted = key, sorted(w.timeline, key=lambda e: e[0])
+        items = self._tl_sorted
         y = r.y + 46
         nshow = 22
         if w.key == "earth":

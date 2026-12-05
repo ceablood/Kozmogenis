@@ -501,3 +501,69 @@ class LiveSourcesTest(unittest.TestCase):
                     self.assertIn(want, r["text"] if isinstance(r, dict) else r, (lg, q))
         finally:
             TU.refresh_live = old
+
+
+class DwarfPlanetsColonyEvolution(unittest.TestCase):
+    """5.1: cüce gezegenler, Atlas ile aynı uydu sayıları, koloni yaşam desteği ve evrim kavramı."""
+
+    def setUp(self):
+        i18n.set_lang("tr")
+
+    def tearDown(self):
+        i18n.set_lang("en")
+
+    def test_new_bodies_physics_consistent(self):
+        G = 6.674e-11
+        for k in ("haumea", "makemake", "eris", "charon"):
+            b = F.BODIES[k]
+            m, r = b["mass"] * 1e24, b["radius"] * 1e3
+            self.assertAlmostEqual(G * m / r ** 2, b["g"], delta=0.02, msg=k)
+            self.assertAlmostEqual((2 * G * m / r) ** 0.5 / 1e3, b["esc"], delta=0.02, msg=k)
+        self.assertEqual(F.BODIES["charon"]["parent"], "pluto")
+
+    def test_moon_counts_match_atlas(self):
+        from aetherx import atlas as AT
+        for k in ("jupiter", "saturn", "uranus", "neptune", "pluto", "haumea", "makemake", "eris"):
+            body = next(b for b in AT.BODIES if b["key"] == k) if isinstance(AT.BODIES, list) else AT.BODIES[k]
+            n = next(v for lab, v in body["facts"] if lab == "Uydu sayısı")
+            self.assertEqual(str(F.BODIES[k]["moons"]), n, k)
+
+    def test_eris_not_confused_with_turkish_verb(self):
+        self.assertEqual(LX.find_bodies(LX.normalize("Mars'a erişim ne kadar sürer")), ["mars"])
+        self.assertEqual(LX.find_bodies(LX.normalize("Eris'in kaç uydusu var")), ["eris"])
+        self.assertIn("eris", LX.find_bodies(LX.normalize("Wie groß ist die Schwerkraft auf Eris?")))
+
+    def test_concepts(self):
+        ai = NovaAI()
+        self.assertIn("Haumea", ai.respond("cüce gezegen nedir")["text"])
+        self.assertIn("adaptif radyasyon", ai.respond("adaptif radyasyon nedir")["text"])
+
+    def test_colony_life_in_answer(self):
+        from aetherx.game import Game
+        from aetherx.nova import NovaBrain
+        g = Game()
+        g.new("ORION", (1, 2, 3))
+        g.s["agency"]["money"] = 10 ** 6
+        g.found_colony("moon")
+        c = g.colony("moon")
+        c["broken"] = {"oxygen": 1}
+        c["crisis"] = {"key": "spe", "left": 10}
+        from aetherx.nova_ai import gamestate as GS
+        ai = NovaAI(g, NovaBrain(g))
+        txt = GS.colony_detail(ai, g, "moon")
+        for w in ("Enerji", "oksijen", "mSv", "parçacık", "ONAR", "Radyasyon Kalkanı"):
+            self.assertIn(w, txt)
+
+    def test_mind_worries_on_colony_crisis(self):
+        from aetherx.game import Game
+        from aetherx.nova_ai.mind import Mind
+        g = Game()
+        g.new("ORION", (1, 2, 3))
+        g.s["agency"]["money"] = 10 ** 6
+        g.found_colony("mars")
+        m = Mind()
+        m.update(0, g)
+        w0 = m.e["worry"]
+        g.colony("mars")["crisis"] = {"key": "dust", "left": 100}
+        m.update(0, g)
+        self.assertGreater(m.e["worry"], w0 + 0.2)

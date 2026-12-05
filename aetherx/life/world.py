@@ -278,6 +278,13 @@ class LifeWorld:
         self._storm_on = bool(self.weather)
         self._flush_evolution_log()
         self._population_events()
+        if len(self.timeline) > self.TIMELINE_MAX:              # bellek ve çizim süresi sınırsız büyümesin
+            keep = ("köken", "bilgi", "tarih")
+            real = [e for e in self.timeline if e[3] or e[1] in keep]
+            sim = [e for e in self.timeline if not (e[3] or e[1] in keep)]
+            self.timeline = real + sim[-(self.TIMELINE_MAX * 3 // 4):]
+
+    TIMELINE_MAX = 4000                    # en eski simülasyon kayıtları atılır; gerçek tarih kayıtları hep kalır
 
     def _flush_evolution_log(self):
         for kind, s, data in self.evo.log:
@@ -292,6 +299,17 @@ class LifeWorld:
                 self.timeline.append((self.year, "göç", f"{s.name}: {data['from']} → {data['to']} (izole alt popülasyon)", False))
             elif kind == "darbogaz":
                 self.timeline.append((self.year, "darboğaz", f"{s.name} popülasyon darboğazında", False))
+            elif kind == "gecis":
+                self.timeline.append((self.year, "geçiş", f"{s.name}: {data['ata']} soyundan {data['tur']} geçişi "
+                                                          f"({data['degisim']})", False))
+                self.bus.publish("Speciation", planet=self.key, species=s.name, sid=s.sid, parent=data["ata"],
+                                 year=self.year)
+            elif kind == "radyasyon":
+                self.timeline.append((self.year, "adaptif radyasyon", f"kitlesel yok oluş ({data['once']} → {data['sonra']} "
+                                                                      f"tür): boşalan nişlerde çeşitlenme hızlandı", False))
+            elif kind == "yakinsak":
+                self.timeline.append((self.year, "yakınsak evrim", f"{s.name} ve {data['diger']} ayrı soylardan benzer "
+                                                                   f"biçime ulaştı", False))
         self.evo.log.clear()
 
     def _population_events(self):

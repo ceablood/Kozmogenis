@@ -13,10 +13,26 @@ Model (oyun ölçeğinde, açıklanabilir):
   * Evrim: doğal seçilim (uygunluk eğimine doğru kayma), mutasyon, genetik sürüklenme (küçük popülasyonda
     büyük), darboğaz, coğrafi izolasyon (her biyom ayrı alt popülasyon) ve ayrışma eşiğini geçince türleşme;
     biyokütle eşik altına inince yok oluş.
+  * Uyarlamalar (0..1, mutasyonla değişir; her birinin bir yararı ve bir bedeli vardır — yalnız yararının
+    işe yaradığı ortamda seçilir):
+      kriptobiyoz  — kuruma/donmaya dayanıklı uyku evresi (tardigradlar, bakteri sporları): sıcaklık ve ışınım
+                     toleransı artar; büyüme yavaşlar.
+      pigment      — UV koruyucu pigment (melanin, karotenoid; Deinococcus, likenler): yüzeyde ışınım dayanımı.
+      sıcakkanlılık— iç ısı üretimi (kuşlar, memeliler): sıcaklık aralığı genişler; besin ihtiyacı artar,
+                     oksijenli solunum gerekir.
+      biyolüminesans — ışık üretimi (derin deniz canlıları, ateşböcekleri): karanlık yaşam alanında avlanma/eş
+                     bulma yararı; aydınlık ortamda avcıya görünme bedeli.
+      simbiyoz     — ortak yaşam (likenler, mikoriza, mercan–alg): fakir biyomlarda üreticinin kimyasal dayanımı ve
+                     enerji erişimi artar; zengin biyomda ortağa pay bedeli.
+  * Büyük evrimsel geçişler (seyrek): sudan karaya çıkış, karadan havaya (küçük bedenler), yer altına iniş;
+    beslenme değişimi (otçul → hepçil → etçil). Yeni yaşam alanında uygunluk ata türünkünden yüksekse yeni bir
+    tür doğar ("geçiş"). Kitlesel yok oluştan sonra boşalan nişlerde hayatta kalanların çeşitliliği artar
+    ("adaptif radyasyon"); farklı soylardan türlerin benzer genoma ulaşması "yakınsak evrim" olarak kaydedilir.
 Birimler: biyokütle "göreli birim"dir (biyom kapasitesi 100). Yıllar oyun yılıdır.
 """
 from __future__ import annotations
 
+import copy
 import math
 import random
 from dataclasses import dataclass, field, replace
@@ -60,24 +76,48 @@ class Genome:
     diet: str = "üretici"
     habitat: str = "su"
     social: float = 0.0
+    dormancy: float = 0.0          # kriptobiyoz
+    pigment: float = 0.0           # UV koruyucu pigment
+    endothermy: float = 0.0        # sıcakkanlılık
+    glow: float = 0.0              # biyolüminesans
+    symbiosis: float = 0.0         # ortak yaşam
 
-    NUM = ("temp_opt", "temp_tol", "chem_tol", "rad_tol", "size", "speed", "sense", "defense", "repro", "social")
+    NUM = ("temp_opt", "temp_tol", "chem_tol", "rad_tol", "size", "speed", "sense", "defense", "repro", "social",
+           "dormancy", "pigment", "endothermy", "glow", "symbiosis")
     SCALE = {"temp_opt": 60.0, "temp_tol": 40.0, "chem_tol": 1.0, "rad_tol": 1.0, "size": 6.0, "speed": 1.0,
-             "sense": 1.0, "defense": 1.0, "repro": 1.0, "social": 1.0}
+             "sense": 1.0, "defense": 1.0, "repro": 1.0, "social": 1.0,
+             "dormancy": 1.0, "pigment": 1.0, "endothermy": 1.0, "glow": 1.0, "symbiosis": 1.0}
+    ADAPT = ("dormancy", "pigment", "endothermy", "glow", "symbiosis")
+    ADAPT_TR = {"dormancy": "kriptobiyoz", "pigment": "UV pigmenti", "endothermy": "sıcakkanlılık",
+                "glow": "biyolüminesans", "symbiosis": "simbiyoz"}
+
+    def adaptations(self, thr=0.35):
+        """Belirgin uyarlamalar (Türkçe adlarıyla)."""
+        return [self.ADAPT_TR[k] for k in self.ADAPT if getattr(self, k) >= thr]
 
     def distance(self, o):
-        """Normalize genetik uzaklık (türleşme ölçütü)."""
-        d = sum(((getattr(self, k) - getattr(o, k)) / self.SCALE[k]) ** 2 for k in self.NUM)
+        """Normalize genetik uzaklık (türleşme ölçütü). Uyarlamalar yarım ağırlıkla sayılır: tek başına bir uyarlamanın
+        sürüklenmesi türleşmeyi hızlandırmasın (eski tür sayısı dengesi korunur)."""
+        d = sum(((getattr(self, k) - getattr(o, k)) / self.SCALE[k]) ** 2 * (0.25 if k in self.ADAPT else 1.0)
+                for k in self.NUM)
         d += 0.5 * (self.metabolism != o.metabolism) + 0.5 * (self.diet != o.diet) + 0.3 * (self.habitat != o.habitat)
         return math.sqrt(d)
 
     def mutated(self, rng, rate=0.05):
-        g = replace(self)
-        for k in self.NUM:
-            v = getattr(g, k) + rng.gauss(0, rate) * self.SCALE[k] * 0.25
-            lo, hi = {"temp_opt": (-60, 130), "temp_tol": (3, 60), "size": (-6.5, 1.5)}.get(k, (0.0, 1.0))
-            setattr(g, k, min(hi, max(lo, v)))
+        # sıcak yol (tür başına nesil adımında 4 kez): replace() yerine sığ kopya, sınırlar önceden hesaplı.
+        # Rastgele sayı sırası eskisiyle aynıdır; sonuçlar birebir aynı kalır.
+        g = copy.copy(self)
+        d = g.__dict__
+        gauss = rng.gauss
+        for k, sc, lo, hi in _MUT:
+            v = d[k] + gauss(0, rate) * sc
+            d[k] = hi if v > hi else (lo if v < lo else v)
         return g
+
+
+_MUT = tuple((k, Genome.SCALE[k] * 0.25,
+              *{"temp_opt": (-60, 130), "temp_tol": (3, 60), "size": (-6.5, 1.5)}.get(k, (0.0, 1.0)))
+             for k in Genome.NUM)
 
 
 @dataclass
@@ -124,21 +164,36 @@ def local_temp(env, biome, habitat):
     return T
 
 
+DARK_HABITATS = ("yeraltı", "buzaltı")
+
+
+def is_dark(env, biome, habitat):
+    return habitat in DARK_HABITATS or (habitat == "su" and (biome in ("okyanus", "buz altı okyanusu")
+                                                             or env.irradiance < 60))
+
+
 def fitness(g, env, biome):
     """0..1: bu genomun bu gezegen/biyomda yaşama ve çoğalma uygunluğu."""
     habs = BIOME_HABITATS.get(biome, ("kara",))
     if g.habitat not in habs:
         return 0.0
     T = local_temp(env, biome, g.habitat)
-    ft = math.exp(-((T - g.temp_opt) / max(1.0, g.temp_tol)) ** 2)
+    animal_land = g.diet != "üretici" and g.habitat in ("kara", "hava")
+    tol = g.temp_tol * (1.0 + 0.8 * g.dormancy) * (1.0 + 0.6 * g.endothermy * animal_land)
+    ft = math.exp(-((T - g.temp_opt) / max(1.0, tol)) ** 2)
     p = env.pressure_bar if env.pressure_bar is not None else 1.0
     if g.habitat in ("yeraltı", "buzaltı", "su"):
         p = max(p, 1.0)          # su/kaya altında basınç sıvı suyu korur
     fp = 1.0 if g.press_min <= p <= g.press_max else 0.15
     acid = acidity(env, biome)
-    fc = 1.0 if g.chem_tol >= acid else max(0.0, 1.0 - (acid - g.chem_tol) * 2)
+    poor = BIOME_CAPACITY.get(biome, 0.6) < 0.6
+    sym = g.symbiosis if g.diet == "üretici" else 0.0
+    chem_tol = g.chem_tol + 0.25 * sym * poor
+    fc = 1.0 if chem_tol >= acid else max(0.0, 1.0 - (acid - chem_tol) * 2)
+    surface = g.habitat in ("kara", "hava")
     rad = env.radiation * (0.15 if g.habitat in ("yeraltı", "buzaltı", "su") else 1.0)
-    fr = 1.0 if g.rad_tol >= rad else max(0.0, 1.0 - (rad - g.rad_tol) * 2.5)
+    rad_tol = g.rad_tol + 0.3 * g.dormancy + 0.35 * g.pigment * surface
+    fr = 1.0 if rad_tol >= rad else max(0.0, 1.0 - (rad - rad_tol) * 2.5)
     fe = 1.0
     if g.diet == "üretici":
         light = min(1.0, env.irradiance / 400.0) * (0.05 if g.habitat in ("yeraltı", "buzaltı") else 1.0)
@@ -146,9 +201,16 @@ def fitness(g, env, biome):
         fe = {"fotosentez": light, "kemosentez": min(1.0, chem), "anaerobik": 0.4 + 0.3 * chem}.get(g.metabolism, 0.1)
         if g.metabolism == "fotosentez" and env.atmosphere.get("CO2", 0) < 1e-4 and not env.oceans:
             fe *= 0.3
+        fe *= 1.0 + 0.3 * sym * poor                     # likenler/mikoriza: fakir toprakta besin erişimi
     if g.metabolism == "heterotrof" and g.habitat != "su" and env.atmosphere.get("O2", 0) < 0.05 and g.size > -3:
         fe *= 0.25               # büyük, hareketli hayvanlar oksijenli solunuma dayanır
-    return max(0.0, min(1.0, ft * fp * fc * fr * fe))
+    # uyarlamaların bedelleri (yararı işe yaramayan ortamda seçilim aleyhine çalışır)
+    cost = 1.0 - 0.2 * g.dormancy - 0.08 * g.pigment - 0.15 * g.endothermy - 0.1 * sym * (not poor)
+    if g.endothermy > 0.05 and env.atmosphere.get("O2", 0) < 0.05 and g.habitat != "su":
+        cost -= 0.3 * g.endothermy                        # iç ısı üretimi oksijenli solunum ister
+    if g.glow > 0.0:
+        cost += (0.12 if is_dark(env, biome, g.habitat) else -0.1) * g.glow
+    return max(0.0, min(1.0, ft * fp * fc * fr * fe * max(0.0, cost)))
 
 
 class Ecosystem:
@@ -176,19 +238,35 @@ class Ecosystem:
         """dt: yıl. Kararlılık için alt adımlarla tümleştirilir."""
         n = max(1, min(40, int(dt / 0.5) + 1))
         h = dt / n
-        for _ in range(n):
-            self._substep(h)
+        self._fit = {}                       # uygunluk önbelleği: genom ve çevre bir step() içinde değişmez
+        self._biomes = self.biomes()         # tür listesi ve canlılık da alt adımlarda değişmez
+        try:
+            for _ in range(n):
+                self._substep(h)
+        finally:
+            self._fit = None
+            self._biomes = None
 
     def _substep(self, h):
         env = self.env
         photo = resp = decomp = 0.0
-        for biome, sp in self.biomes().items():
+        for biome, sp in (getattr(self, "_biomes", None) or self.biomes()).items():
             K = self.capacity(biome)
             prod = [s for s in sp if s.genome.diet == "üretici"]
             P = sum(s.biomass for s in prod)
             det = self.detritus.get(biome, 0.0)
             new_det = 0.0
-            fit = {s.sid: fitness(s.genome, env, biome) for s in sp}
+            cache = getattr(self, "_fit", None)
+            if cache is None:
+                fit = {s.sid: fitness(s.genome, env, biome) for s in sp}
+            else:
+                fit = {}
+                for s in sp:
+                    k = (s.sid, id(s.genome), biome)
+                    f = cache.get(k)
+                    if f is None:
+                        f = cache[k] = fitness(s.genome, env, biome)
+                    fit[s.sid] = f
             # üreticiler: ortak kapasite için yarışan lojistik büyüme
             for s in prod:
                 # farklı türler arası rekabet katsayısı 0,5 (<1): niş ayrımıyla birlikte yaşayabilirler
@@ -297,7 +375,12 @@ class Evolution:
             # darboğaz: küçük popülasyonda çeşitlilik azalır, sürüklenme artar
             if s.biomass < self.BOTTLENECK and s.variance > 0.3:
                 s.variance *= 0.6
-                self.log.append(("darbogaz", s, {"biyokutle": s.biomass}))
+                inb = self.__dict__.setdefault("_in_bn", set())
+                if s.sid not in inb:                        # zaman çizelgesine darboğaza girişte bir kez yazılır
+                    inb.add(s.sid)
+                    self.log.append(("darbogaz", s, {"biyokutle": s.biomass}))
+            elif s.biomass > 2 * self.BOTTLENECK:
+                self.__dict__.get("_in_bn", set()).discard(s.sid)
             drift = 0.05 / math.sqrt(max(0.05, s.biomass))
             rate = min(0.5, 0.02 * gens * s.variance + drift * math.sqrt(gens) * 0.2)
             # doğal seçilim: birkaç mutant dener, uygunluğu en yüksek olana doğru kayar
@@ -324,6 +407,110 @@ class Evolution:
         for s in list(self.species):
             if s.alive and not s.real and s.biomass > 20 and self.rng.random() < min(0.3, 0.02 * gens):
                 self._colonize(s, year)
+        # büyük geçişler: yaşam alanı ya da beslenme değişimi (seyrek)
+        for s in list(self.species):
+            if s.alive and not s.real and s.kingdom == "hayvan" and s.biomass > 5 \
+                    and self.rng.random() < min(0.15, self.TRANSITION_P * gens):
+                self._transition(s, year)
+        self._radiation_check(year, gens)
+        if self.rng.random() < min(1.0, 0.05 * gens):
+            self._convergence(year)
+
+    TRANSITION_P = 0.004
+    # yaşam alanı geçişleri ve koşulları (Dünya tarihindeki örnekler: balıkların karaya çıkışı ~375 milyon yıl önce,
+    # böceklerde ve kuşlarda uçuş, mağara canlılarında yer altına iniş)
+    HABITAT_STEPS = {"su": ("kara",), "kara": ("hava", "yeraltı", "su"), "yeraltı": ("kara",), "buzaltı": ("su",)}
+    DIET_STEPS = {"otçul": ("hepçil",), "hepçil": ("etçil", "otçul"), "etçil": ("hepçil",)}
+
+    def _transition(self, s, year):
+        g0 = s.genome
+        base = fitness(g0, self.env, s.biome)
+        cands = []
+        for hab in self.HABITAT_STEPS.get(g0.habitat, ()):
+            if hab == "hava" and g0.size > -0.3:
+                continue                                       # uçuş küçük ve hafif bedenle evrilir
+            g = replace(g0, habitat=hab, speed=min(1.0, g0.speed + (0.2 if hab == "hava" else 0.0)))
+            cands.append(("yaşam alanı", f"{g0.habitat} → {hab}", g))
+        for d in self.DIET_STEPS.get(g0.diet, ()):
+            g = replace(g0, diet=d, size=min(1.5, g0.size + (0.4 if d == "etçil" else 0.0)))
+            cands.append(("beslenme", f"{g0.diet} → {d}", g))
+        # geçişi kolaylaştıran şey boş niştir (Dünya'da karaya ilk çıkanların rakibi yoktu): hedef nişte daha az tür
+        # varsa uygunluk biraz düşük olsa bile (≥%85) yeni soy tutunabilir
+        here = [o for o in self.species if o.alive and o.biome == s.biome and o is not s]
+
+        def crowd(kind, g):
+            if kind == "yaşam alanı":
+                return sum(1 for o in here if o.genome.habitat == g.habitat and o.genome.diet != "üretici")
+            return sum(1 for o in here if o.genome.diet == g.diet)
+
+        best = None
+        for kind, label, g in cands:
+            f = fitness(g, self.env, s.biome)
+            if f < 0.2 or f < base * 0.85:
+                continue
+            if kind == "beslenme":
+                tmp = Species(-1, "", s.kingdom, g, s.biome, 1.0)
+                if not any(Ecosystem._eats(tmp, o) for o in here):
+                    continue                                   # yiyecek yoksa beslenme değişimi tutunmaz
+            c_new, c_old = crowd(kind, g), crowd(kind, g0) + 1
+            if c_new >= c_old and f <= base * 1.05:
+                continue                                       # ne daha boş nişte ne daha uygun
+            score = f / (1.0 + c_new)
+            if best is None or score > best[3]:
+                best = (kind, label, g, score)
+        if best is None:
+            return
+        kind, label, g, f = best
+        child = Species(self.next_id, self.namer(s), s.kingdom, g, s.biome, min(2.0, s.biomass * 0.2), year, s.sid,
+                        False, True, f"{s.name} soyundan {kind} geçişi: {label}")
+        child.lineage_genome = replace(g)
+        child.variance = 0.8
+        self.next_id += 1
+        s.biomass -= child.biomass
+        self.species.append(child)
+        self.log.append(("gecis", child, {"ata": s.name, "tur": kind, "degisim": label}))
+
+    def _radiation_check(self, year, gens):
+        """Kitlesel yok oluştan sonra (son adımda canlı türlerin ≥%40'ı yok olduysa) hayatta kalanların çeşitliliği
+        artar ve türleşme kolaylaşır — Kretase–Paleojen sonrası memelilerin çeşitlenmesi gibi."""
+        alive = [s for s in self.species if s.alive]
+        prev = getattr(self, "_alive_prev", None)
+        self._alive_prev = len(alive)
+        if prev and prev >= 5 and len(alive) <= prev * 0.6:
+            for s in alive:
+                if not s.real:
+                    s.variance = 1.0
+            self.radiation_until = year + 5e5
+            if alive:
+                self.log.append(("radyasyon", alive[0], {"once": prev, "sonra": len(alive)}))
+        self.SPECIATION_D = 0.4 if year < getattr(self, "radiation_until", -1) else type(self).SPECIATION_D
+
+    def _convergence(self, year):
+        """Farklı soylardan, farklı biyomlarda yaşayan iki türün genomu çok benzerse (yakınsak evrim; ör. köpekbalığı ve
+        yunusun beden biçimi) bir kez kaydedilir. "Atalar farklıydı" ölçütü ata türlerin kayıtlı (son) genomudur."""
+        seen = getattr(self, "_conv_seen", set())
+        self._conv_seen = seen
+        alive = [s for s in self.species if s.alive and not s.real and s.kingdom == "hayvan"]
+        if len(alive) > 200:
+            alive = self.rng.sample(alive, 200)              # çift taraması O(n²): büyük ağaçlarda örneklem
+
+        by = {o.sid: o for o in self.species}
+
+        for i, a in enumerate(alive):
+            pa = by.get(a.parent)
+            if pa is None:
+                continue
+            for b in alive[i + 1:]:
+                if a.biome == b.biome or (a.sid, b.sid) in seen:
+                    continue
+                pb = by.get(b.parent)
+                # yakınsama: bugün çok benzerler ama ataları birbirinden belirgin biçimde farklıydı
+                if pb is not None and pb is not pa and a.genome.habitat == b.genome.habitat \
+                        and a.genome.diet == b.genome.diet and a.genome.distance(b.genome) < 0.25 \
+                        and pa.genome.distance(pb.genome) > 0.5:
+                    seen.add((a.sid, b.sid))
+                    self.log.append(("yakinsak", a, {"diger": b.name, "biyom": b.biome}))
+                    return
 
     def _speciate(self, s, year):
         child = Species(self.next_id, self.namer(s), s.kingdom, replace(s.genome), s.biome, s.biomass * 0.4,

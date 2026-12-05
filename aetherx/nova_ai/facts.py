@@ -2,7 +2,9 @@
 """
 NOVA BİLGİ TABANI — GÖK CİSİMLERİ (gerçek veri)
 Kaynak: NASA Goddard "Planetary Fact Sheet" (nssdc.gsfc.nasa.gov/planetary/factsheet) ve ilgili uydu sayfaları.
-Uydu sayıları zamanla değişir; değerler 2024 itibarıyla kabul edilmiş sayılardır.
+Uydu sayıları zamanla değişir; değerler Atlas ile aynıdır (Ağustos 2026: Jüpiter 115, Satürn 293, Uranüs 29).
+Cüce gezegenler: NASA Solar System Exploration sayfaları; Haumea, Makemake, Eris ve Charon için g ve kaçış hızı
+kütle ve ortalama yarıçaptan hesaplanmıştır (g = GM/r², v = √(2GM/r)).
 Oyundaki gezegen verileri (data.py: risk, maden, koloni maliyeti) OYUN KURALIDIR; burası gerçek astronomidir.
 
 Alanlar:
@@ -46,7 +48,7 @@ BODIES = {
                   year=1682.0, a_au=2.77, temp=-105, p_bar=0.0, moons=0,
                   atm=("Yok (geçici su buharı izleri)", "None (transient water vapour traces)")),
     "jupiter": dict(name=("Jüpiter", "Jupiter"), kind="planet", mass=1898.0, radius=69911.0, g=23.1, esc=59.5, day=9.9,
-                    year=4331.0, a_au=5.203, temp=-110, p_bar=None, moons=95,
+                    year=4331.0, a_au=5.203, temp=-110, p_bar=None, moons=115,
                     atm=("%90 hidrojen, %10 helyum; amonyak bulutları", "90% hydrogen, 10% helium; ammonia clouds")),
     "io": dict(name=("İo", "Io"), kind="moon", parent="jupiter", mass=0.0893, radius=1821.6, g=1.80, esc=2.56, day=42.5,
                year=1.77, a_au=5.203, temp=-143, p_bar=0.0, moons=0, orbit_km=421700,
@@ -61,7 +63,7 @@ BODIES = {
                      day=400.5, year=16.7, a_au=5.203, temp=-139, p_bar=0.0, moons=0, orbit_km=1882700,
                      atm=("Çok ince karbondioksit", "Very thin carbon dioxide")),
     "saturn": dict(name=("Satürn", "Saturn"), kind="planet", mass=568.0, radius=58232.0, g=9.0, esc=35.5, day=10.7,
-                   year=10747.0, a_au=9.537, temp=-140, p_bar=None, moons=146,
+                   year=10747.0, a_au=9.537, temp=-140, p_bar=None, moons=293,
                    atm=("%96 hidrojen, %3 helyum", "96% hydrogen, 3% helium")),
     "titan": dict(name=("Titan", "Titan"), kind="moon", parent="saturn", mass=0.1345, radius=2574.7, g=1.35, esc=2.64, day=382.7,
                   year=15.9, a_au=9.537, temp=-179, p_bar=1.5, moons=0, orbit_km=1221870,
@@ -70,7 +72,7 @@ BODIES = {
                       esc=0.239, day=32.9, year=1.37, a_au=9.537, temp=-198, p_bar=0.0, moons=0, orbit_km=237948,
                       atm=("Güney kutbundan su buharı püskürmeleri", "Water vapour plumes from the south pole")),
     "uranus": dict(name=("Uranüs", "Uranus"), kind="planet", mass=86.8, radius=25362.0, g=8.7, esc=21.3, day=17.2,
-                   year=30589.0, a_au=19.19, temp=-195, p_bar=None, moons=28,
+                   year=30589.0, a_au=19.19, temp=-195, p_bar=None, moons=29,
                    atm=("%83 hidrojen, %15 helyum, %2 metan", "83% hydrogen, 15% helium, 2% methane")),
     "neptune": dict(name=("Neptün", "Neptune"), kind="planet", mass=102.0, radius=24622.0, g=11.0, esc=23.5, day=16.1,
                     year=59800.0, a_au=30.07, temp=-200, p_bar=None, moons=16,
@@ -81,6 +83,18 @@ BODIES = {
     "pluto": dict(name=("Plüton", "Pluto"), kind="dwarf", mass=0.0130, radius=1188.3, g=0.62, esc=1.21, day=153.3,
                   year=90560.0, a_au=39.48, temp=-225, p_bar=0.00001, moons=5,
                   atm=("Çok ince azot, metan, karbonmonoksit", "Very thin nitrogen, methane, carbon monoxide")),
+    "charon": dict(name=("Charon", "Charon"), kind="moon", parent="pluto", mass=0.001586, radius=606.0, g=0.29, esc=0.59,
+                   day=153.3, year=6.387, a_au=39.48, temp=-220, p_bar=0.0, moons=0, orbit_km=19591,
+                   atm=("Yok", "None")),
+    "haumea": dict(name=("Haumea", "Haumea"), kind="dwarf", mass=0.004006, radius=780.0, g=0.44, esc=0.83, day=3.92,
+                   year=103660.0, a_au=43.1, temp=-241, p_bar=0.0, moons=2,
+                   atm=("Yok", "None")),
+    "makemake": dict(name=("Makemake", "Makemake"), kind="dwarf", mass=0.0031, radius=715.0, g=0.40, esc=0.76, day=22.83,
+                     year=111400.0, a_au=45.4, temp=-239, p_bar=0.0, moons=1,
+                     atm=("Yok", "None")),
+    "eris": dict(name=("Eris", "Eris"), kind="dwarf", mass=0.0166, radius=1163.0, g=0.82, esc=1.38, day=378.9,
+                 year=203450.0, a_au=67.7, temp=-243, p_bar=0.0, moons=1,
+                 atm=("Yok", "None")),
 }
 
 # Öne çıkan bilgiler (tr, en) — her biri doğrulanabilir genel bilgi.
@@ -137,6 +151,23 @@ NOTES = {
                ("Voyager 2 yüzeyinde azot gayzerleri gördü.", "Voyager 2 saw nitrogen geysers on its surface.")],
     "pluto": [("2006'da cüce gezegen olarak yeniden sınıflandırıldı.", "It was reclassified as a dwarf planet in 2006."),
               ("New Horizons 2015'te yanından geçti; kalp biçimli azot buzu ovası Sputnik Planitia'yı görüntüledi.", "New Horizons flew by in 2015 and imaged Sputnik Planitia, a heart-shaped plain of nitrogen ice.")],
+    "charon": [("Charon, Plüton'un yaklaşık yarısı büyüklüğündedir; ikisi aralarındaki bir noktanın çevresinde dolanır, çift gezegen gibi.",
+                "Charon is about half Pluto's size; the two orbit a point in space between them, like a double planet."),
+               ("Kızılımsı kuzey kutbu Mordor Macula'nın rengi, Plüton atmosferinden kaçan maddeden gelir.",
+                "Its reddish north pole, Mordor Macula, is coloured by material escaping from Pluto's atmosphere.")],
+    "haumea": [("3,9 saatte bir döner; o kadar hızlı ki uzamış bir yumurta biçimine gelmiştir.",
+                "It spins once every 3.9 hours, so fast that it is stretched into an elongated egg shape."),
+               ("2017'de çevresinde bir halka bulundu; Neptün ötesi bir cüce gezegende bulunan ilk halkadır.",
+                "A ring was discovered around it in 2017, the first ring found around a trans-Neptunian dwarf planet.")],
+    "makemake": [("Yüzeyi kızıl-kahverengi metan buzuyla kaplıdır; Kuiper Kuşağı'nın en parlak cisimlerinden biridir.",
+                  "Its surface is covered in reddish-brown methane ice; it is one of the brightest Kuiper Belt objects."),
+                 ("MK2 adıyla anılan küçük uydusunu Hubble 2016'da buldu; yörüngesi hâlâ tam bilinmiyor.",
+                  "Its small moon, nicknamed MK2, was found by Hubble in 2016; its orbit is still poorly known.")],
+    "eris": [("2005'teki keşfi, 2006'da Plüton'un cüce gezegen sayılmasına yol açan tartışmayı başlattı.",
+              "Its discovery in 2005 triggered the 2006 debate that reclassified Pluto as a dwarf planet."),
+             ("Plüton'dan biraz küçük ama yaklaşık %27 daha kütlelidir.", "It is slightly smaller than Pluto but about 27% more massive."),
+             ("Dönüşü, uydusu Dysnomia'nın 15,8 günlük dolanımına kilitlidir (2023 çalışması).",
+              "Its rotation is locked to its moon Dysnomia's 15.8-day orbit (2023 study).")],
 }
 
 # Önemli görevler: (yıl, ad, (tr açıklama, en açıklama))
@@ -180,6 +211,7 @@ MISSIONS = {
     "neptune": [(1989, "Voyager 2", ("Neptün'ü ve Triton'u ziyaret eden tek araç.", "The only spacecraft to visit Neptune and Triton."))],
     "triton": [(1989, "Voyager 2", ("Azot gayzerlerini görüntüledi.", "Imaged nitrogen geysers."))],
     "pluto": [(2015, "New Horizons", ("Plüton'un yanından geçen ilk araç.", "First spacecraft to fly past Pluto."))],
+    "charon": [(2015, "New Horizons", ("Plüton'un yanından geçen ilk araç.", "First spacecraft to fly past Pluto."))],
     "phobos": [(2026, "MMX", ("JAXA'nın Phobos'tan örnek getirme görevi (planlanan fırlatma).", "JAXA's Phobos sample-return mission (planned launch)."))],
 }
 

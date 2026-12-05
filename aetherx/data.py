@@ -400,6 +400,21 @@ COLONY_BUILDINGS = [
      "desc": "Araştırma üretimi +%40."},
     {"key": "park", "name": "Park", "cost": 500, "level_req": 3, "icon": "sun",
      "desc": "Mutluluk +10."},
+    # yaşam desteği (colony_life.py: gerçek dayanaklar ve varsayımlar orada)
+    {"key": "solar", "name": "Güneş Paneli", "cost": 250, "level_req": 1, "icon": "sun",
+     "desc": "Tepe 12 kW × gezegenin güneş çarpanı (Mars 0,43, Jüpiter 0,037). Gece üretmez."},
+    {"key": "battery", "name": "Batarya", "cost": 280, "level_req": 1, "icon": "bolt",
+     "desc": "+200 kWh enerji deposu: geceyi ve fırtınayı atlatır."},
+    {"key": "oxygen", "name": "Oksijen Üretici", "cost": 420, "level_req": 1, "icon": "flask",
+     "desc": "Saatte 0,12 kg O2 (MOXIE'nin büyütülmüşü; kişi günde 0,84 kg tüketir). 1,5 kW."},
+    {"key": "icedrill", "name": "Buz Sondajı", "cost": 380, "level_req": 1, "icon": "pickaxe",
+     "desc": "Buzdan su çıkarır (Venüs'te çok az). %90 geri kazanımı destekler. 2 kW."},
+    {"key": "greenhouse", "name": "Sera", "cost": 600, "level_req": 2, "icon": "sun",
+     "desc": "Yemek +1,2/sa ve biraz oksijen. 4 kW ışık, su ister."},
+    {"key": "reactor", "name": "Fisyon Reaktörü", "cost": 1600, "level_req": 2, "icon": "bolt",
+     "desc": "Sürekli 40 kW (NASA Fission Surface Power hedefi). Gece ve fırtınadan etkilenmez."},
+    {"key": "shield", "name": "Radyasyon Kalkanı", "cost": 700, "level_req": 2, "icon": "warning",
+     "desc": "Regolit seti: habitat içi dozu ×0,7."},
 ]
 COLONY_BUILDING = {b["key"]: b for b in COLONY_BUILDINGS}
 COLONY_ACTIONS = [

@@ -37,10 +37,14 @@ CAM_D = 2600.0
 # dış merkezlik, günberi boylamı, eğiklik, düğüm boylamı (derece)
 ORB = {"mercury": (0.2056, 77.5, 7.0, 48.3), "venus": (0.0068, 131.5, 3.4, 76.7), "earth": (0.0167, 102.9, 0.0, 0.0),
        "mars": (0.0934, 336.0, 1.85, 49.6), "jupiter": (0.0484, 14.7, 1.3, 100.5), "saturn": (0.0542, 92.4, 2.49, 113.7),
-       "uranus": (0.0472, 170.9, 0.77, 74.0), "neptune": (0.0086, 44.9, 1.77, 131.8)}
+       "uranus": (0.0472, 170.9, 0.77, 74.0), "neptune": (0.0086, 44.9, 1.77, 131.8),
+       # cüce gezegenler (JPL küçük cisim veritabanı yörünge elemanları, yuvarlatılmış)
+       "ceres": (0.0785, 153.9, 10.59, 80.3), "pluto": (0.2488, 224.1, 17.16, 110.3), "haumea": (0.195, 1.2, 28.2, 122.2),
+       "makemake": (0.161, 14.4, 28.98, 79.6), "eris": (0.436, 187.6, 44.04, 35.95)}
 ROLL = {"saturn": -12, "uranus": 80, "earth": -14, "mars": -12, "neptune": -14, "jupiter": -3, "venus": 3}
 SYS_MOONS = {"earth": ["moon"], "mars": ["phobos", "deimos"], "jupiter": ["io", "europa", "ganymede", "callisto"],
-             "saturn": ["rhea", "titan", "iapetus"], "uranus": ["titania", "oberon"], "neptune": ["triton"]}
+             "saturn": ["rhea", "titan", "iapetus"], "uranus": ["titania", "oberon"], "neptune": ["triton"],
+             "pluto": ["charon"], "haumea": ["hiiaka"], "eris": ["dysnomia"]}
 SPEEDS = [0, 1, 5, 25, 100]
 YEAR_SEC = 24.0          # 1x hızda Dünya yılı (saniye)
 SPIN_T0 = 16.0           # 1 günlük periyodun görsel süresi (saniye)
@@ -153,15 +157,15 @@ class SolarScene(Scene):
         self.cat_y = []
         for cat, label in A.CATS:
             self.cat_y.append((y, label))
-            y += 24
+            y += 20
             for body in A.BODIES:
                 if body["cat"] != cat:
                     continue
-                bt = self.add(Button((24, y, 262, 32), pick(body["name"]).upper(), (lambda k=body["key"]: self.set_focus(k)),
-                                     accent=C["cyan"], size=14, style="tab"))
+                bt = self.add(Button((24, y, 262, 27), pick(body["name"]).upper(), (lambda k=body["key"]: self.set_focus(k)),
+                                     accent=C["cyan"], size=13, style="tab"))
                 bt.selected = (self.sel == body["key"] and self.mode == "focus")
-                y += 36
-            y += 4
+                y += 30
+            y += 2
         self.list_y = y + 4
         x = VIEW.centerx - 190
         for i, sp in enumerate(SPEEDS):
