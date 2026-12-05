@@ -198,6 +198,32 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(c.clear(), 2)
 
 
+class PlanetGpuTest(unittest.TestCase):
+    def test_matches_cpu(self):
+        from aetherx.engine import context
+        g = context.create_standalone_context()
+        if g is None:
+            self.skipTest("OpenGL 3.3 bağlamı yok")
+        from aetherx import space3d as S3
+        from aetherx.engine.planet import PlanetRenderer
+        pr = PlanetRenderer(g.ctx)
+        M = S3.rot_z(-0.2) @ S3.rot_x(0.3)
+        L = S3.norm3((-0.82, 0.14, 0.55))
+        try:
+            for key, ring in (("mars", None), ("saturn", "saturn")):
+                S3.set_gpu(None)
+                cpu = S3.render_body(key, 40, M, L, 1.0, 2.0, 128, ring=ring)
+                S3.set_gpu(pr)
+                gpu = S3.render_body(key, 40, M, L, 1.0, 2.0, 128, ring=ring)
+                self.assertEqual(cpu.shape, gpu.shape)
+                m = cpu[..., 3] > 250
+                diff = np.abs(cpu[..., :3].astype(int) - gpu[..., :3].astype(int))[m]
+                self.assertLess(diff.mean(), 6.0, key)
+        finally:
+            S3.set_gpu(None)
+            pr.release()
+
+
 class FakeExplore:
     """MarsView'in okuduğu kadar keşif ekranı (GPU testleri için)."""
 

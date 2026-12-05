@@ -81,6 +81,12 @@ class App:
             self.gl = _br.open_window((W, H), TITLE)
         if self.gl is not None:
             self.screen = pygame.Surface((W, H), pygame.SRCALPHA)     # 2B arayüz; GPU'da 3B'nin üstüne bindirilir
+            try:                                                      # gezegen küreleri de ekran kartında
+                from .engine.planet import PlanetRenderer
+                from . import space3d as _S3
+                _S3.set_gpu(PlanetRenderer(self.gl.ctx))
+            except Exception as ex:
+                print("[app] GPU gezegen çizici kurulamadı:", ex)
         else:
           try:
             self.screen = pygame.display.set_mode((W, H), flags, vsync=1)

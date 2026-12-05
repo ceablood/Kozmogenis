@@ -739,8 +739,32 @@ def _grade(out):
     return np.clip(g, 0, 1) * 255.0
 
 
+_GPU = None          # engine.planet.PlanetRenderer (masaüstünde GPU motoru açıksa app.py kurar)
+
+
+def set_gpu(renderer):
+    """GPU gezegen çizicisini bağla (None: işlemci yoluna dön)."""
+    global _GPU
+    _GPU = renderer
+
+
 def render_body(key, R, M, L, spin=0.0, t=0.0, th=256, ring=None, obl=1.0, emissive=False):
-    """RGBA uint8 (2R, 2R, 4). M: gezegen->görüş (y yukarı), L: Güneş yönü (görüş uzayı)."""
+    """RGBA uint8 (2R, 2R, 4). M: gezegen->görüş (y yukarı), L: Güneş yönü (görüş uzayı).
+    GPU çizici bağlıysa piksel hesabı ekran kartında yapılır (engine/planet.py); hata olursa işlemci yolu."""
+    global _GPU
+    if _GPU is not None:
+        try:
+            try:
+                from . import i18n as _i18n
+                cine = _i18n.PREFS.get("cinematic", True)
+            except Exception:
+                cine = False
+            tex = texture(key, th)
+            return _GPU.render(key, R, M, L, spin, t, tex, ring, obl, emissive, ATMO.get(key),
+                               ring_profile(ring) if ring is not None else None, cine)
+        except Exception as ex:                         # sürücü sorunu: bir kez yaz, işlemciye dön
+            print("[space3d] GPU gezegen çizici kapatıldı:", ex)
+            _GPU = None
     R = max(2, int(R))
     # mip seviyesi: küçük çizimde yüksek doku "kumlanma"/titreşme yapar -> uygun çözünürlüğe in
     while th > 128 and R < th * 0.16 and not (key, th // 2) in _TEX and R < 40:
