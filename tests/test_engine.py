@@ -541,6 +541,19 @@ class MarsViewTest(unittest.TestCase):
         a = np.frombuffer(self.out.read(), np.uint8).reshape(180, 320, 4)[..., :3]
         self.assertGreater(a.astype(np.int16).std(), 3.0)
 
+    def test_benchmark_runs(self):
+        from aetherx.engine.benchmark import Benchmark, format_report, summarize, system_info
+        s = summarize([10.0] * 99 + [50.0])
+        self.assertAlmostEqual(s["fps_1pct_low"], 20.0)
+        self.assertAlmostEqual(s["median_ms"], 10.0)
+        r = Benchmark(self.v, self.fb, (320, 180)).run("gece", frames=6, warmup=1)
+        self.assertEqual(r["frames"], 6)
+        self.assertGreater(r["fps_mean"], 0.0)
+        self.assertGreater(r["draw_calls"], 10)
+        self.assertIsNone(self.v.hour_override)
+        txt = format_report([r], system_info(self.ctx))
+        self.assertIn("gece", txt)
+
     def test_ssao_not_flat(self):
         # gerileme: derinlik dokusu karşılaştırma kipinde kalınca SSAO her yerde 1,0 veriyordu
         self.ex._hour = 11.0

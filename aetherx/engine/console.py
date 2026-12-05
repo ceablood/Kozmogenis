@@ -23,6 +23,7 @@ Komutlar:
   lights                bu karedeki yerel ışıklar
   shot                  ekran görüntüsünü kaydet
   mars                  Mars24: Ls, mevsim, güneş-altı enlemi, ışınım, güneşin yeri
+  bench [kare] [senaryo] kıyaslama: sabit kamera yolu; FPS, %1 düşük, p95 (gunduz/gun_batimi/gece/firtina)
   clouds [0..1|auto]    su buzu bulutları: örtme, mevsim (günöte kuşağı), alacakaranlık ışığı
   moons [next]          Phobos/Deimos konumu, evresi, tutulması; next = sonraki Güneş geçişi (1 Mars yılı)
   clear                 konsolu temizle
@@ -66,7 +67,7 @@ class Console:
         self.scroll = 0
         self.cmds = {}
         for name in ("help", "stats", "prof", "gfx", "view", "wire", "time", "weather", "meteor", "drone", "fov", "ev",
-                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "clear"):
+                     "tp", "cache", "lights", "shot", "mars", "moons", "clouds", "bench", "clear"):
             self.cmds[name] = getattr(self, "c_" + name)
 
     # ------------------------------------------------------------ çıktı
@@ -261,6 +262,18 @@ class Console:
                     s, lt, dur, fr = r
                     self.out(f"{name.capitalize()}: sol {s}, yerel saat {int(lt):02d}:{int(lt % 1 * 60):02d} · "
                              f"~{dur:.0f} sn · en çok %{fr * 100:.0f} örtme")
+
+    def c_bench(self, frames="90", scenario="gunduz"):
+        from .benchmark import SCENARIOS, Benchmark, format_report, system_info
+        v = self._need_view()
+        if scenario not in SCENARIOS:
+            return self.err("senaryolar: " + ", ".join(SCENARIOS))
+        fb, size = getattr(v, "_last_fb", None), getattr(v, "_last_size", (0, 0))
+        if fb is None or not size[0]:
+            return self.err("henüz çizilmiş kare yok")
+        r = Benchmark(v, fb, size).run(scenario, max(10, min(2000, int(frames))), warmup=5)
+        for ln in format_report([r], system_info(v.ctx)).split("\n"):
+            self.out(ln, "info")
 
     def c_clouds(self, arg=None):
         v = self._need_view()
