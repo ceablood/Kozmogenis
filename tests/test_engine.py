@@ -651,6 +651,38 @@ class RecorderTest(unittest.TestCase):
         np.testing.assert_allclose(cam.pos, (5.0, 1.0, 0.0), atol=1e-5)
 
 
+class SaltationTest(unittest.TestCase):
+    def test_threshold_and_hysteresis(self):
+        from aetherx.engine.saltation import Saltation, fluid_threshold, white_flux, wind_at
+        ut = fluid_threshold()
+        self.assertTrue(1.3 < ut < 2.2, ut)                        # Mars akışkan eşiği ~1,5–2 m/s
+        self.assertLess(fluid_threshold(rho_a=1.2, rho_p=2650.0, g=9.81), 0.4)   # Dünya'da ~0,2–0,3 m/s
+        self.assertGreater(fluid_threshold(d=20e-6), fluid_threshold(d=100e-6))  # ince toz kohezyonla daha zor kalkar
+        s = Saltation()
+        start = wind_at(s.u_t, 1.5)
+        s.update(1.0, start * 0.9)
+        self.assertFalse(s.active)
+        s.update(1.0, start * 1.1)
+        self.assertTrue(s.active)
+        s.update(1.0, start * 0.5)                                  # eşiğin altında ama sürer (Kok 2010)
+        self.assertTrue(s.active)
+        self.assertGreater(s.flux, 0.0)
+        s.update(1.0, 2.0)
+        self.assertFalse(s.active)
+        self.assertEqual(white_flux(1.0, 1.2), 0.0)
+        self.assertGreater(white_flux(2.0, 0.5), white_flux(1.0, 0.5) * 4)   # ~u*³
+
+    def test_tracks_erode(self):
+        from aetherx.engine.tracks import TrackDetail
+        tr = TrackDetail.__new__(TrackDetail)
+        tr.depth = np.ones((4, 4), np.float32)
+        tr.dirt = np.ones((4, 4), np.float32)
+        tr.full_dirty = False
+        tr.erode(10.0, 0.0693)                                      # e^(−0,693) ≈ yarı
+        self.assertAlmostEqual(float(tr.depth[0, 0]), 0.5, delta=0.01)
+        self.assertTrue(tr.full_dirty)
+
+
 class IKTest(unittest.TestCase):
     def test_two_bone_roundtrip(self):
         from aetherx.engine.ik import fk_ankle, two_bone

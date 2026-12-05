@@ -436,6 +436,8 @@ class Console:
             return self.err("hava modülü yok")
         if state is None:
             self.out(f"hava {wt.state} · τ {wt.tau():.2f} · rüzgâr {wt.wind_speed:.1f} m/s · kırağı {wt.frost:.2f}")
+            if self.view is not None and hasattr(self.view, "saltation"):
+                self.out(self.view.saltation.describe(wt.wind_speed), "info")
             fm = getattr(self.view, "frost", None) if self.view is not None else None
             if fm is not None and self.view.r.env.sol is not None:
                 self.out(fm.describe(), "info")

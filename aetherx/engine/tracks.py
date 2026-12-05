@@ -171,6 +171,19 @@ class TrackDetail:
         self.dirt *= k
         self.full_dirty = True
 
+    def erode(self, dt, rate):
+        """Saltasyon (saltation.py): rüzgârla taşınan kum izleri doldurur — e^(−rate·dt), toplu uygulanır."""
+        if rate <= 0.0:
+            return
+        self._erode_acc = getattr(self, "_erode_acc", 0.0) + rate * dt
+        if self._erode_acc < 0.02:                     # 1024² dizi: küçük adımları biriktir
+            return
+        k = math.exp(-self._erode_acc)
+        self._erode_acc = 0.0
+        self.depth *= k
+        self.dirt *= k
+        self.full_dirty = True
+
     def sample(self, x, z):
         """(derinlik, bozulma) — test ve hata ayıklama için."""
         i = int((x - self.x0) / self.CELL)

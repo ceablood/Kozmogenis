@@ -93,6 +93,8 @@ class MarsView:
         from .terramechanics import Terramechanics
         self.terra = Terramechanics(len(self.vehicle.wheels), soil_at=self._soil_at)
         self.terra.on_slip = lambda s, soil: events.emit("rover.slip", slip=round(s, 2), soil=soil)
+        from .saltation import Saltation
+        self.saltation = Saltation()
         from .recorder import Recorder
         try:
             from ..config import SAVE_DIR
@@ -376,6 +378,13 @@ class MarsView:
         ls = self.r.env.clock.ls if self.r.env.sol is not None else 60.0
         self.devils.update(dt, gh, hour_now, ls, wt.dust if wt is not None else 0.1, wind, (p.x, p.z),
                            self.particles, self.terrain)
+        if wt is not None:
+            ws = wt.wind_speed * (1.0 + 0.35 * wt.gust)        # kum taşınımı: fiziksel eşik (saltation.py)
+            self.saltation.update(dt, ws)
+            if self.saltation.active:
+                self.saltation.emit(self.particles, (p.x, p.z), wt.wind_vec(), dt, self.terrain.height)
+                if self.terrain.tracks is not None:
+                    self.terrain.tracks.erode(gh * 3600.0 / 60.0, self.saltation.erosion)   # oyun dakikası başına
         if wt is not None:
             self.particles.wind = wt.wind_vec() * 0.35          # ince atmosfer: parçacığa etkisi düşük
             self.dustcover.update(gh, wt.tau(), self.devils.devils, wt.wind_speed * (1.0 + 0.35 * wt.gust),
