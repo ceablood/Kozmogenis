@@ -206,6 +206,8 @@ class IntroScene(Scene):
             self.app.on_game_ready()
             self.app.go("base")
             self.app.say(self.app.nova.greet())
+            if getattr(self.game, "load_note", None):
+                self.app.toast(self.game.load_note, "gold", "warning")
         else:
             self.app.toast("Kayıt okunamadı. Yeni kampanya başlat.", "red", "warning")
 

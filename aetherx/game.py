@@ -10,6 +10,7 @@ Bu modül pygame kullanmaz; tamamen test edilebilir saf Python'dur.
 import copy
 import json
 import math
+import os
 import random
 import time
 
@@ -89,6 +90,7 @@ class Game:
         self.rng = random.Random()
         self.last_day = None
         self.save_error = None
+        self.load_note = None      # yedekten yüklendiyse oyuncuya söylenecek not
         self.renamed = False
 
     # ------------------------------------------------------------------ kayıt
@@ -105,33 +107,124 @@ class Game:
         self.save()
         return self.s
 
+    # ------------------------------------------------------------- kayıt
+    # Kayıt dosyası: SAVE_DIR/kampanya.json. Her kayıtta içeriğin SHA-256 özeti ("_sum") yazılır; okurken özet
+    # tutmazsa ya da JSON bozuksa en yeni sağlam yedeğe (kampanya.yedek1..3.json) dönülür ve bozuk dosya
+    # kampanya.bozuk.json olarak saklanır. Yedekler en çok BACKUP_EVERY saniyede bir döndürülür (otomatik kayıt
+    # birkaç dakikada bir çalışır; üç yedek birbirinin aynısı olmasın diye). NOVA'nın bilgi defteri de kayda girer:
+    # bulut kaydıyla başka cihaza taşınır.
+    BACKUPS = 3
+    BACKUP_EVERY = 600.0
+
+    @staticmethod
+    def _backup_path(i):
+        return SAVE_FILE.with_name(f"kampanya.yedek{i}.json")
+
+    @staticmethod
+    def _digest(state):
+        import hashlib
+        body = {k: v for k, v in state.items() if k != "_sum"}
+        return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+    @classmethod
+    def _read_valid(cls, path):
+        """(durum, sorun) — sorun None ise dosya sağlam. Özetsiz eski kayıtlar (sürüm ≤ 4) sağlam sayılır."""
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                st = json.load(f)
+        except FileNotFoundError:
+            return None, "yok"
+        except Exception:
+            return None, "okunamadı"
+        if not isinstance(st, dict) or "agency" not in st:
+            return None, "biçim"
+        if "_sum" in st and st["_sum"] != cls._digest(st):
+            return None, "özet tutmuyor"
+        return st, None
+
+    def _best_save(self):
+        """(durum, kaynak dosya, ana dosyanın sorunu). Ana dosya bozuksa yedekler yeniden eskiye denenir."""
+        st, why = self._read_valid(SAVE_FILE)
+        if st is not None:
+            return st, SAVE_FILE, None
+        for i in range(1, self.BACKUPS + 1):
+            b, _w = self._read_valid(self._backup_path(i))
+            if b is not None:
+                return b, self._backup_path(i), why
+        return None, None, why
+
     def has_save(self):
         try:
-            return SAVE_FILE.exists()
+            return any(p.exists() for p in [SAVE_FILE] + [self._backup_path(i) for i in range(1, self.BACKUPS + 1)])
         except Exception:
             return False
 
     def save_summary(self):
         try:
-            with open(SAVE_FILE, "r", encoding="utf-8") as f:
-                s = json.load(f)
+            s, src, _why = self._best_save()
+            if s is None:
+                return None
             a = s.get("agency", {})
             cols = [p for p, c in s.get("colonies", {}).items() if c]
             day = int(s.get("clock", {}).get("minutes", 0) // MIN_PER_DAY) + 1
             return {"name": a.get("name", "?"), "level": a.get("level", 1), "money": a.get("money", 0),
                     "rp": a.get("rp", 0), "day": day, "colonies": cols,
-                    "color": tuple(a.get("color", (62, 230, 255)))}
+                    "color": tuple(a.get("color", (62, 230, 255))), "from_backup": src != SAVE_FILE}
         except Exception:
             return None
+
+    def backups(self):
+        """Yedeklerin listesi: [(sıra, tarih metni, gün)] — ayarlar ekranında gösterilir."""
+        out = []
+        for i in range(1, self.BACKUPS + 1):
+            p = self._backup_path(i)
+            st, why = self._read_valid(p)
+            if st is not None:
+                day = int(st.get("clock", {}).get("minutes", 0) // MIN_PER_DAY) + 1
+                out.append((i, time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime)), day))
+        return out
+
+    def _rotate_backups(self):
+        if not SAVE_FILE.exists():
+            return
+        b1 = self._backup_path(1)
+        if b1.exists() and time.time() - b1.stat().st_mtime < self.BACKUP_EVERY:
+            return
+        st, why = self._read_valid(SAVE_FILE)
+        if st is None:                                 # bozuk ana dosya yedeğe kopyalanmaz
+            return
+        for i in range(self.BACKUPS, 1, -1):
+            src = self._backup_path(i - 1)
+            if src.exists():
+                src.replace(self._backup_path(i))
+        import shutil
+        shutil.copyfile(SAVE_FILE, b1)
 
     def save(self):
         if not self.s:
             return False
         try:
             SAVE_DIR.mkdir(parents=True, exist_ok=True)
+            try:                                       # NOVA'nın bilgi defteri kayda girer (bulutla taşınır)
+                from .nova_ai import deepspace as _DS
+                self.s["nova"] = _DS.LEARNER.export()
+            except Exception:
+                pass
+            self.s["saved_at"] = time.time()
+            self.s.pop("_sum", None)
+            self.s["_sum"] = self._digest(self.s)
+            try:
+                self._rotate_backups()
+            except Exception as ex:                    # yedek dönmezse kayıt yine yapılır
+                self.save_error = f"yedek: {ex}"
             tmp = SAVE_FILE.with_suffix(".tmp")
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.s, f, ensure_ascii=False, indent=1)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except OSError:
+                    pass
             tmp.replace(SAVE_FILE)
             self.save_error = None
             try:                                      # bulut modülü bu olayı dinler (oyun buluttan habersizdir)
@@ -149,15 +242,32 @@ class Game:
             self.save_error = str(e)
             return False
 
-    def load(self):
-        try:
-            with open(SAVE_FILE, "r", encoding="utf-8") as f:
-                s = json.load(f)
-        except Exception:
+    def load(self, backup=None):
+        """Kampanyayı yükler. backup=i verilirse o yedekten. Ana dosya bozuksa en yeni sağlam yedek kullanılır;
+        load_note bunu oyuncuya söylemek için doldurulur."""
+        self.load_note = None
+        if backup:
+            s, why = self._read_valid(self._backup_path(backup))
+            src = self._backup_path(backup)
+        else:
+            s, src, why = self._best_save()
+        if s is None:
             return False
-        if not isinstance(s, dict) or "agency" not in s:
-            return False
+        if src != SAVE_FILE and not backup:
+            try:                                       # bozuk dosyayı incelemek için sakla, üzerine yazılmasın
+                if SAVE_FILE.exists():
+                    SAVE_FILE.replace(SAVE_FILE.with_name("kampanya.bozuk.json"))
+            except OSError:
+                pass
+            self.load_note = f"Ana kayıt {why}; {src.name} yedeğinden yüklendi."
+        elif backup:
+            self.load_note = f"{src.name} yedeğinden yüklendi."
         self.s = self._normalize(s)
+        try:
+            from .nova_ai import deepspace as _DS
+            _DS.LEARNER.merge(self.s.get("nova") or {})
+        except Exception:
+            pass
         self.rng.seed(self.s["seed"] + int(self.s["clock"]["minutes"]))
         self._ensure_storms()
         self._refresh_quests()
@@ -165,8 +275,9 @@ class Game:
 
     def delete_save(self):
         try:
-            if SAVE_FILE.exists():
-                SAVE_FILE.unlink()
+            for p in [SAVE_FILE] + [self._backup_path(i) for i in range(1, self.BACKUPS + 1)]:
+                if p.exists():
+                    p.unlink()
             return True
         except Exception:
             return False

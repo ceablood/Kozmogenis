@@ -12,6 +12,34 @@ Site tek bir oyundur: Kozmogenis (eski adı AETHER-X; Python/pygame, tarayıcıd
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 5.4 — Yenilenmiş veri kayıtları, sağlam kayıt sistemi, NOVA defteri kayıtla taşınır
+
+**Veri kayıtları 6 Aralık 2026'da yenilendi.** Oyunla gelen tüm anlık görüntüler tek komutla güncellenir:
+`python3 tools/veri_guncelle.py` (NASA/JPL yakın geçiş, Sentry, Fireball, Ötegezegen Arşivi, EONET; TÜBİTAK RSS; TÜİK 81 il
+göstergeleri; Horizons, DSN ve ESA/Webb-Hubble). Bir kaynak inmezse o kaynağın eski kaydı ve tarihi korunur, yarım veri
+yazılmaz. Bu yenilemede: onaylı ötegezegen 6.473 → **6.476**, Sentry nesnesi 2.259 → **2.266**, TÜBİTAK 10 duyuru,
+TÜİK 23 göstergenin değerleri değişmemişti (yayımlanmış yıllar aynı).
+
+**Kayıt sistemi.**
+- Her kayda SHA-256 bütünlük özeti yazılır. Yarım yazılmış ya da bozulmuş ana kayıt açılmaz; en yeni sağlam yedek
+  otomatik yüklenir, bozuk dosya `kampanya.bozuk.json` olarak saklanır ve oyuncuya bildirilir. Özetsiz eski kayıtlar
+  (sürüm 4 ve öncesi) açılmaya devam eder.
+- 3 dönen yedek (`kampanya.yedek1-3.json`), en çok 10 dakikada bir alınır. AYARLAR > VERİ > "Kayıt yedekleri" satırından
+  istenen yedeğe (iki tıkla onaylı) dönülebilir. "Kaydı sil" yedekleri de siler.
+
+**NOVA güncellemesi.**
+- NOVA'nın bilgi defteri artık kaydın içinde: başka cihazda kayıt (ya da GitHub bulut kaydı) açılınca NOVA öğrendiklerini
+  hatırlar; iki defter birleştirilir, hiçbir bilgi silinmez.
+- Defter yalnız sondaları değil, NASA/JPL ve TÜBİTAK kaynaklarını da izler: onaylı ötegezegen sayısı, Sentry nesne
+  sayısı, sıradaki yakın geçiş, son ateş topu, açık EONET olayları, son TÜBİTAK duyurusu.
+- NOVA açılışta, son aktarımdan beri kaç yeni bilgi geldiğini söyler ("'NOVA'yı güncelle' dersen öğrenirim"). Bu sayım
+  deftere dokunmaz. Yeni cümleler altı dilde.
+- **Bilinen eksik:** AYARLAR > VERİ sekmesinin yazıları (yeni yedek satırı dahil, önceki satırlar gibi) diğer dillerde de
+  Türkçe görünür; bu sekmenin arayüz çevirisi yok.
+
+**Kod büyüklüğü (6 Aralık 2026, `git ls-files` + `wc -l`):** oyun (`aetherx/`) 52.592 satır Python, 181 dosya; NOVA
+5.887 satır; testler 3.209 satır (**203 test**, 9'u yeni kayıt testi). Depodaki tüm Python 56.551 satır.
+
 ## Sürüm 5.3 — Sondalardan ve teleskoplardan canlı veri, NOVA bilgi defteri, doğrulanmış görev verileri, ad: Kozmogenis
 
 **Oyunun adı artık Kozmogenis.** Açılış logosu, pencere başlığı, tarayıcı yükleme ekranı ve hata pencereleri yeni adı

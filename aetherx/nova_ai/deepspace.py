@@ -480,15 +480,82 @@ class Learner:
             for x in items[:3]:
                 put("img:" + x["id"], x["date"], f"Yeni {nm} görüntüsü: {x['title']} ({x['date']})",
                     f"New {nm} image: {x['title']} ({x['date']})")
+        self._observe_live(put)
         if new:
             stamp = time.strftime("%Y-%m-%d %H:%M")
             self.log.extend({"t": stamp, "tr": a, "en": b} for a, b in new)
             self.save()
         return [_pick(tr_, a, b) for a, b in new]
 
+    @staticmethod
+    def _observe_live(put):
+        """NASA/JPL ve TÜBİTAK canlı kaynakları da deftere girer (live.py ile aynı veri)."""
+        from . import live as LVm
+        try:
+            d = LVm.LIVE.get("exo")[0]
+            put("exo", d["planets"], f"Ötegezegen Arşivi: {_n(d['planets'], 0, True)} doğrulanmış ötegezegen",
+                f"Exoplanet Archive: {d['planets']:,} confirmed exoplanets")
+            d = LVm.LIVE.get("sentry")[0]
+            put("sentry", d["count"], f"Sentry: çarpma olasılığı sıfır olmayan {_n(d['count'], 0, True)} cisim",
+                f"Sentry: {d['count']:,} objects with a non-zero impact chance")
+            now = time.strftime("%Y-%b-%d %H:%M", time.gmtime())
+            items = [x for x in LVm.LIVE.get("cad")[0]["items"] if _cad_t(x["date"]) >= _cad_t(now)]
+            if items:
+                x = items[0]
+                put("cad", x["des"], f"Sıradaki yakın geçiş: {x['des']}, {x['date'][:11]}",
+                    f"Next close approach: {x['des']} on {x['date'][:11]}")
+            fb = LVm.LIVE.get("fireball")[0]["items"]
+            if fb:
+                put("fireball", fb[0]["date"], f"Son bolid: {fb[0]['date'][:10]}, {_n(fb[0]['impact_kt'], 2, True)} kt",
+                    f"Latest fireball: {fb[0]['date'][:10]}, {fb[0]['impact_kt']:.2f} kt")
+            ev = LVm.LIVE.get("eonet")[0]["items"]
+            put("eonet", len(ev), f"EONET: {len(ev)} açık doğa olayı", f"EONET: {len(ev)} open natural events")
+            tb = LVm.LIVE.get("tubitak")[0]["items"]
+            if tb:
+                put("tubitak", tb[0]["title"], f"Son TÜBİTAK duyurusu: {tb[0]['title']}", f"Latest TÜBİTAK announcement: {tb[0]['title']}")
+        except Exception:                      # bir kaynak bozuksa diğerleri yine işlenir
+            pass
+
+    def pending(self):
+        """Deftere henüz işlenmemiş yeni/değişmiş bilgi sayısı (deftere dokunmadan)."""
+        self.load()
+        saved = (dict(self.facts), list(self.log))
+        try:
+            self.save, real = (lambda: None), self.save
+            return len(self.observe(True))
+        finally:
+            self.facts, self.log = saved
+            self.save = real
+
+    def export(self):
+        self.load()
+        return {"facts": dict(self.facts), "log": list(self.log[-200:])}
+
+    def merge(self, d):
+        """Kayıttan (başka cihazdan) gelen defteri birleştirir: eksik bilgiler eklenir, günlük tarih sırasıyla birleşir."""
+        self.load()
+        if not isinstance(d, dict):
+            return
+        for k, v in (d.get("facts") or {}).items():
+            self.facts.setdefault(k, v)
+        seen = {(x.get("t"), x.get("tr", x.get("text"))) for x in self.log}
+        for x in d.get("log") or []:
+            if isinstance(x, dict) and (x.get("t"), x.get("tr", x.get("text"))) not in seen:
+                self.log.append(x)
+        self.log.sort(key=lambda x: x.get("t", ""))
+        self.log = self.log[-200:]
+        self.save()
+
     def count(self):
         self.load()
         return len(self.facts)
+
+
+def _cad_t(s):
+    try:
+        return _dt.datetime.strptime(s, "%Y-%b-%d %H:%M")
+    except ValueError:
+        return _dt.datetime.min
 
 
 LEARNER = Learner()
