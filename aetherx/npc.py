@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // NPC'LER (personel ve kolonistler)
+KOZMOGENİS // NPC'LER (personel ve kolonistler)
 Her NPC'nin kalıcı bir kimliği vardır (tohumla üretilir, her açılışta aynıdır):
   ad, kişilik özelliği (hız, çalışma süresi, mola sıklığı), boy, ten ve saç rengi, kıyafet aksanı, kask tipi, aksesuar.
 Kıyafet yere göre değişir:

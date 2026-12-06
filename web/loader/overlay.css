@@ -1,4 +1,4 @@
-/* AETHER-X yükleme katmanı */
+/* KOZMOGENİS yükleme katmanı */
 body { background: #05070d !important; color: #e8ecf2; font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
 #transfer { position: fixed; left: -9999px; }            /* pygbag'in kendi çubuğu: değerleri okunur, kendisi gizli */
 #infobox { display: none !important; }                    /* mesajı katman gösterir */

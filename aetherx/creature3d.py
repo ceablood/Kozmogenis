@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // GERÇEKÇİ 3B CANLI ÇİZİCİSİ
+KOZMOGENİS // GERÇEKÇİ 3B CANLI ÇİZİCİSİ
 Görülen (keşfedilen) hayvan türleri genomlarından 3B olarak kurulur ve piksel başına ışıklandırılır.
   * Gövde planı genomdan: yaşam alanı (kara / su / hava / yeraltı / buzaltı), beden boyu (log10 m), beslenme (etçil: çene,
     diş), savunma (sırt plakaları, dikenler), duyular (büyük göz, kulak, anten), sosyallik ve hız (bacak uzunluğu),

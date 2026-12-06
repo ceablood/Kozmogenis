@@ -325,7 +325,7 @@ class IntroScene(Scene):
         getattr(self, "draw_" + self.stage)(surf, t)
 
     def draw_logo(self, surf, y, t, scale=1.0):
-        word = "AETHER-X"
+        word = "KOZMOGENİS"
         fs = int(120 * scale)
         tw = sum(render_text(ch, fs, C["text"], True).get_width() for ch in word)
         x = W // 2 - tw // 2

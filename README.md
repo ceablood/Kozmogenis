@@ -1,4 +1,4 @@
-# AETHER-X · Uzay Ajansı Komuta Simülasyonu
+# Kozmogenis · Uzay Ajansı Komuta Simülasyonu
 
 > **Depo taşındı (28.11.2026):** AETHER-X'in geliştirmesi artık bu depoda (`ceablood/Kozmogenis`) sürüyor.
 > Eski depo `ceablood/Nasa-space-apps` tüm geçmişiyle buraya aktarıldı ve arşivlendi.
@@ -8,9 +8,51 @@
 
 > Site 28.11.2026'dan beri bu adreste yayında (3.13). Eski adres (ceablood.github.io/Nasa-space-apps) 3.12'de kaldı.
 
-Site tek bir oyundur: AETHER-X (Python/pygame, tarayıcıda WebAssembly). Ayrı 3D web sürümü kaldırıldı; ayrıntı ve geri
+Site tek bir oyundur: Kozmogenis (eski adı AETHER-X; Python/pygame, tarayıcıda WebAssembly). Ayrı 3D web sürümü kaldırıldı; ayrıntı ve geri
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
+
+## Sürüm 5.3 — Sondalardan ve teleskoplardan canlı veri, NOVA bilgi defteri, doğrulanmış görev verileri, ad: Kozmogenis
+
+**Oyunun adı artık Kozmogenis.** Açılış logosu, pencere başlığı, tarayıcı yükleme ekranı ve hata pencereleri yeni adı
+gösterir. Kod paketi (`aetherx/`) ve kayıt klasörü değişmedi: eski kayıtlar ve bulut kaydı (eski adla açılmış gist de
+bulunur) çalışmaya devam eder.
+
+**Derin uzaydan gerçek veri (PROGRAM > DERİN UZAY).** API anahtarı kullanılmaz.
+- **JPL Horizons API:** 14 aracın (Voyager 1-2, New Horizons, Parker, Juno, JWST, Hubble, Europa Clipper, Psyche, Lucy,
+  JUICE, BepiColombo, MRO, OSIRIS-APEX) Güneş'e ve Dünya'ya uzaklığı, ışık süresi, radyal hızı ve güneş merkezli boylamı.
+  Harita bu gerçek konumları logaritmik ölçekle çizer; Dünya, Mars ve Jüpiter'in yeri yörüngelerindeki araçlardan
+  (JWST, MRO, Juno) alınır.
+- **NASA DSN Now:** Goldstone, Madrid ve Canberra antenlerinin şu an hangi araçla konuştuğu ve veri hızı
+  (ör. 6 Aralık 2026 anlık görüntüsünde Voyager 1, Canberra DSS43 üzerinden 40 bit/s; gidiş-dönüş 48 saat).
+- **ESA/Webb ve ESA/Hubble görüntü akışları:** iki teleskobun en yeni bilim görüntüleri oyunda gösterilir
+  (CC BY 4.0; künye: ESA/Webb, NASA & CSA · ESA/Hubble & NASA).
+- Tarayıcıda DSN ve ESA akışları canlı çekilir. Horizons tarayıcıdan okunamaz (CORS): orada oyunla gelen 6 Aralık 2026
+  tarihli anlık görüntü kullanılır ve uzak araçların uzaklığı Horizons'un verdiği radyal hızla bugüne taşınır
+  (yanıtta "ekstrapolasyon" yazar). Ağ yoksa her kaynak anlık görüntüye döner. Anlık görüntü
+  `python3 tools/derin_uzay_guncelle.py` ile yenilenir.
+
+**NOVA'yı güncellemek.** "NOVA'YA AKTAR" düğmesi ya da "NOVA'yı güncelle" komutu gelen veriyi NOVA'nın bilgi defterine
+işler: yalnız yeni ya da değişen bilgi kaydedilir, NOVA ne öğrendiğini anlatır, oyuncu yeni bilgi başına 2 araştırma
+puanı alır (aktarım başına en çok 30; [VARSAYIM] oyun dengesi). Yeni sorular: "Voyager 1 nerede?", "DSN kiminle
+konuşuyor?", "Son Webb görüntüsü", "Uzay sondaları nerede?", "Ne öğrendin?". Yanıtlar altı dilde (TR, EN, DE, FR, ES, RU);
+ESA görüntü açıklamaları kaynağın dilinde (İngilizce) kalır.
+
+**Kaynak doğrulaması (5.2 görev verileri).** 5.2'de hafızadan yazılan değerler Wikipedia görev sayfalarından tek tek
+kontrol edildi ve düzeltildi:
+- GPS III kütlesi 3.880 → **3.681 kg**; JWST fırlatma kütlesi 6.161 → **6.500 kg**, çalışma sıcaklığı "~40 K" → **50 K altı**;
+  Venus Express çalışma süresi 8 yıl → **9 yıl 2 ay**; Dragon kargosu "6.000 kg" → istasyona **3.307 kg**;
+  DART çarpma hızı 6,1 → **~6,6 km/s**, Dimorphos'un eski dönemi 11 sa 55 dk → **11 sa 52 dk**; MRO yolculuğu ~7 → **~7,5 ay**.
+- Doğrulananlar: fırlatıcı kapasiteleri (Electron 300, Falcon 9 22.800, Falcon Heavy 63.800, SLS 95.000 kg), Türksat 5A,
+  Venus Express (1.270 kg, 153 gün), MRO, Juno, Cassini, New Horizons, Hubble, XRISM, Zarya, Tianhe, Chang'e 4/Yutu-2,
+  Opportunity, Curiosity, Pu-238 yarı ömrü 87,7 yıl, MMRTG 14 yıl, OSIRIS-REx/APEX, Mars için tipik C3 8–16 km²/s².
+- **Doğrulanamayanlar (oyunda işaretli):** Göktürk-1 kütlesi ve irtifası; Juno, Cassini ve New Horizons'un fırlatma C3
+  değerleri (sayfada yok; Plüton için "~160–164 km²/s²" yazıyor).
+
+**Kod büyüklüğü (6 Aralık 2026, `git ls-files` + `wc -l`, boş satır ve yorumlar dahil):** oyun (`aetherx/`) 52.361 satır
+Python, 181 dosya; bunun 13.833 satırı GPU motoru (`aetherx/engine/`; 5.0.daki 15.007 satırdan net 1.174 satır az: 5.2.de Mars ekranı dosyaları çıktı, koloni görünümü eklendi), 5.794
+satırı NOVA (`aetherx/nova_ai/`). Testler 3.050 satır (194 test). Depodaki tüm Python 56.053 satır; UE5/C++ çekirdeği
+(`kozmogenis/`) ayrıca 22.182 satır.
 
 ## Sürüm 5.2 — Uzay Programı (uydu, sonda, teleskop, istasyon, gezgin) ve GPU'lu koloni görünümü
 

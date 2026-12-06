@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X — ÇEVRİMİÇİ SIRALAMA SUNUCUSU (anahtarsız, yalnız Python standart kütüphanesi)
+KOZMOGENİS — ÇEVRİMİÇİ SIRALAMA SUNUCUSU (anahtarsız, yalnız Python standart kütüphanesi)
 
 Çalıştırma:
     python server/leaderboard_server.py --port 8790 --data scores.json
@@ -141,7 +141,7 @@ def main():
     ap.add_argument("--data", default="scores.json")
     a = ap.parse_args()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(Store(a.data)))
-    print(f"AETHER-X sıralama sunucusu: http://{a.host}:{a.port}/scores")
+    print(f"KOZMOGENİS sıralama sunucusu: http://{a.host}:{a.port}/scores")
     srv.serve_forever()
 
 

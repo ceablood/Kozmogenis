@@ -178,9 +178,9 @@ function show_infobox() {
 
 </script>
 
-    <title>AETHER-X — Uzay Ajansı Komuta Simülasyonu</title>
+    <title>KOZMOGENİS — Uzay Ajansı Komuta Simülasyonu</title>
     <meta name="theme-color" content="#05070d">
-    <meta name="description" content="AETHER-X: a space agency, rocket, landing, rover and colony game built on NASA imagery and NASA data.">
+    <meta name="description" content="KOZMOGENİS: a space agency, rocket, landing, rover and colony game built on NASA imagery and NASA data.">
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -275,7 +275,7 @@ function show_infobox() {
            right: 10px;
            border: 1px solid black;
         }
-    /* AETHER-X yükleme katmanı */
+    /* KOZMOGENİS yükleme katmanı */
 body { background: #05070d !important; color: #e8ecf2; font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
 #transfer { position: fixed; left: -9999px; }            /* pygbag'in kendi çubuğu: değerleri okunur, kendisi gizli */
 #infobox { display: none !important; }                    /* mesajı katman gösterir */
@@ -347,14 +347,14 @@ body { background: #05070d !important; color: #e8ecf2; font-family: Inter, "Sego
 </head>
 
 <body>
-<!-- AETHER-X yükleme katmanı: Python/pygame tarayıcıya inerken gösterilir. Gezegenler NASA haritalarıyla
+<!-- KOZMOGENİS yükleme katmanı: Python/pygame tarayıcıya inerken gösterilir. Gezegenler NASA haritalarıyla
      (Blue Marble, LRO, Viking, Cassini) piksel başına döndürülen kürelerdir; sayılar NASA NSSDC bilgi tablosundan. -->
 <div id="kz">
   <canvas id="kzsky"></canvas>
   <div class="kz-frame"><i></i><i></i><i></i><i></i></div>
   <div class="kz-top">
     <div class="kz-kick">SPACE AGENCY · COLONY · CIVILISATION</div>
-    <h1 class="kz-title">AETHER-X</h1>
+    <h1 class="kz-title">KOZMOGENİS</h1>
     <div class="kz-sub">Gezegenler NASA görüntüleri ve NASA verileriyle çizilir</div>
   </div>
   <div class="kz-planets" id="kzplanets"></div>
@@ -515,7 +515,7 @@ frameborder="1"
     </script>
 
 <script>
-// AETHER-X yükleme katmanı: NASA haritalı dönen gezegenler, gerçek indirme durumu, NASA bilgileri.
+// KOZMOGENİS yükleme katmanı: NASA haritalı dönen gezegenler, gerçek indirme durumu, NASA bilgileri.
 (function () {
   var FACTS = [["Gravity on the Moon is 1.62 m/s²: you feel only 17% of your weight on Earth.", "NASA NSSDC Moon Fact Sheet"], ["Venus has a surface pressure of 92 bar and a mean temperature of 464 °C: hotter than Mercury.", "NASA NSSDC Planetary Fact Sheet"], ["A day on Venus (2,802 hours) is longer than its year (224.7 days), and it spins backwards.", "NASA NSSDC"], ["Mars' surface pressure is about 1% of Earth's; a Martian day lasts 24.7 hours.", "NASA NSSDC Mars Fact Sheet"], ["At about 22 km, Olympus Mons is the tallest volcano in the Solar System.", "NASA Science · Mars"], ["Jupiter has more than twice the mass of all the other planets combined.", "NASA Science · Jupiter"], ["A day on Jupiter lasts only 9.9 hours: the fastest-spinning planet in the Solar System.", "NASA NSSDC"], ["The Moon is on average 384,400 km from Earth; light covers that in 1.3 seconds.", "NASA NSSDC Moon Fact Sheet"], ["The Apollo 11 lunar module Eagle landed in the Sea of Tranquility on 20 July 1969.", "NASA History Office"], ["Escape velocity is 11.2 km/s from Earth, 2.4 km/s from the Moon and 59.5 km/s from Jupiter.", "NASA NSSDC Planetary Fact Sheet"], ["In this game Earth uses NASA Blue Marble, the Moon LRO, Mars Viking and Jupiter Cassini imagery.", "NASA SVS · NASA Mars Trek · NASA/JPL"], ["The Perseverance rover landed in Jezero Crater on Mars on 18 February 2021.", "NASA/JPL"], ["In 2022 the DART spacecraft hit Dimorphos and shortened its orbital period by about 33 minutes.", "NASA / JHU APL"], ["The International Space Station circles Earth about once every 90 minutes.", "NASA ISS"]];
   var NASA = {"moon": {"name": "Moon", "g": 1.62, "diam_km": 3475, "day_h": 708.7, "temp_c": -20, "bar": 0.0, "earth_km": 384400, "escape": 2.4, "moons": 0, "year_d": 27.3}, "mars": {"name": "Mars", "g": 3.71, "diam_km": 6792, "day_h": 24.7, "temp_c": -65, "bar": 0.01, "sun_mkm": 228.0, "escape": 5.0, "moons": 2, "year_d": 687.0}, "earth": {"name": "Earth", "g": 9.8, "diam_km": 12756, "day_h": 24.0, "temp_c": 15, "bar": 1.0, "sun_mkm": 149.6, "escape": 11.2, "moons": 1, "year_d": 365.2}, "venus": {"name": "Venus", "g": 8.87, "diam_km": 12104, "day_h": 2802.0, "temp_c": 464, "bar": 92.0, "sun_mkm": 108.2, "escape": 10.4, "moons": 0, "year_d": 224.7}, "jupiter": {"name": "Jupiter", "g": 24.79, "diam_km": 142984, "day_h": 9.9, "temp_c": -110, "bar": null, "sun_mkm": 778.5, "escape": 59.5, "moons": 95, "year_d": 4331}};

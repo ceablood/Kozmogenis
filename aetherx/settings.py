@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // OYUNCU AYARLARI
+KOZMOGENİS // OYUNCU AYARLARI
 Bütün ayarlar burada tanımlıdır ve tercih dosyasında (i18n.PREFS["settings"]) saklanır; kampanyadan bağımsızdır
 (ana menüden de değiştirilebilir). Her ayarın oyunda gerçek bir etkisi vardır; bağlandığı yer yanında yazılı.
 """

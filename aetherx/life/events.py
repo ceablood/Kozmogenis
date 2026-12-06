@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // ORTAK OLAY SİSTEMİ
+KOZMOGENİS // ORTAK OLAY SİSTEMİ
 Yaşam Motoru (KLE) ile Kozmik Ses Motoru (CAE) birbirini doğrudan çağırmaz; ikisi de bu olay yolunu kullanır.
 Yayıncı olayı adı ve verisiyle gönderir, aboneler kendi işini yapar. Geçmiş, gözlemevindeki
 "hangi olay hangi sesi tetikledi" listesi için tutulur.

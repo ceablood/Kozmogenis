@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // YAŞAMIN BAŞLANGICI (LifeOriginEngine)
+KOZMOGENİS // YAŞAMIN BAŞLANGICI (LifeOriginEngine)
 
 İki ayrı katalog tutulur:
   HYPOTHESES  : bilimsel literatürde tartışılan hipotezler (kanıtlanmış değildir; "bilimsel hipotez" etiketli)

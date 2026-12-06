@@ -14,6 +14,7 @@ from .. import orbital as O
 from .. import spaceprog as SP
 from ..config import C, H, TOPBAR_H
 from ..fx import draw_glow, scale_color
+from .deepspace_view import DeepSpaceView
 from ..ui import Button, Tabs, draw_bar, draw_icon, draw_paragraph, draw_text, glass_panel, fmt_num
 
 EARTH_DESTS = {"leo400": 400, "leo540": 540, "sso700": 700, "meo": 20200, "gto": 35786}
@@ -51,6 +52,11 @@ class ProgramScene(Scene):
         self.sel = {}
         self.dest = {}
         self.launcher = {}
+        self.deep = DeepSpaceView(self)
+
+    @property
+    def is_deep(self):
+        return self.cat == len(SP.CATEGORIES)
 
     def enter(self, cat=None, **kw):
         if cat is not None:
@@ -101,8 +107,12 @@ class ProgramScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.back_button()
-        self.add(Tabs((40, TOPBAR_H + 100, 960, 46), [c[1] for c in SP.CATEGORIES], self.set_cat, C["cyan"], self.cat,
-                      [c[2] for c in SP.CATEGORIES]))
+        self.add(Tabs((40, TOPBAR_H + 100, 960, 46),
+                      [c[1] for c in SP.CATEGORIES] + ["DERİN UZAY"], self.set_cat, C["cyan"], self.cat,
+                      [c[2] for c in SP.CATEGORIES] + ["antenna"]))
+        if self.is_deep:
+            self.deep.build()
+            return
         cur = self.kind()
         for i, k in enumerate(self.kinds()):
             b = self.add(Button((40, TOPBAR_H + 166 + i * 58, 340, 50), k["name"], (lambda key=k["key"]: self.pick(key)),
@@ -144,6 +154,10 @@ class ProgramScene(Scene):
         sm = SP.summary(g)
         self.draw_title(surf, sub=f"{sm['active']} araç çalışıyor · {sm['transit']} yolda · {sm['lost']} kayıp · "
                                   f"zaman ölçeği: 1 gerçek gün = 1 oyun dakikası")
+        if self.is_deep:
+            self.draw_widgets(surf)
+            self.deep.draw(surf)
+            return
         k, p = self.kind(), self.plan()
         self.draw_detail(surf, k, p)
         self.draw_diagram(surf, pygame.Rect(1020, TOPBAR_H + 100, 540, 330), k, p)

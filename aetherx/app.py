@@ -276,7 +276,7 @@ class App:
         draw_glow(surf, (W // 2, 150), 360, C["cyan"], 0.16)
         draw_glow(surf, (W - 200, H - 120), 300, (150, 90, 255), 0.12)
         draw_text(surf, "UZAY AJANSI · KOLONİ · MEDENİYET", (W // 2, 70), 15, C["cyan"], bold=True, anchor="midtop")
-        draw_text(surf, "AETHER-X", (W // 2, 150), 96, C["white"], bold=True, anchor="center", glow=C["cyan"], raw=True)
+        draw_text(surf, "KOZMOGENİS", (W // 2, 150), 96, C["white"], bold=True, anchor="center", glow=C["cyan"], raw=True)
         draw_text(surf, "Gezegenler NASA görüntüleri ve NASA verileriyle", (W // 2, 210), 18, C["text_dim"], anchor="midtop")
         # gezegen sırası: dokusu hazır olan NASA görüntüsüyle belirir, olmayan dönen halka
         keys = ["moon", "mars", "earth", "venus", "jupiter"]

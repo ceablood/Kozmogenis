@@ -18,6 +18,7 @@ from . import gamestate as GS
 from .quiz import Quiz, convert
 from . import tuik as TU
 from . import live as LV
+from . import deepspace as DS
 from .mind import Mind
 from . import tx as TX
 from .neural import IntentNet, build_dataset
@@ -89,6 +90,18 @@ INTENT_WORDS = {
                    "kesfedilen gezegen", "otegezegen kesfi"),
     "earth_events": ("dogal afet", "orman yangini", "orman yanginlari", "yanginlar", "yangin", "wildfire", "wildfires", "fires", "eonet", "dogal olay", "natural events", "volkan",
                      "yanardag", "kasirga", "hurricane", "dunyada neler oluyor", "what is happening on earth", "sel", "flood"),
+    "deep_dsn": ("dsn", "derin uzay agi", "deep space network", "kiminle konusuyor", "hangi araclarla konusuyor", "antenler",
+                 "who is dsn talking to", "dsn now", "goldstone", "canberra anteni", "madrid anteni"),
+    "deep_images": ("webb goruntusu", "hubble goruntusu", "teleskop goruntusu", "son goruntu", "yeni goruntu", "en yeni goruntu",
+                    "webb fotografi", "hubble fotografi", "telescope image", "latest image", "webb image", "hubble image",
+                    "uzay fotografi", "teleskoplar ne gordu", "what did webb see", "goruntuler"),
+    "deep_list": ("sondalar nerede", "uzay sondalari", "aktif sondalar", "where are the probes", "space probes", "derin uzay",
+                  "sondalar ne kadar uzakta", "deep space", "izledigin araclar", "uzay araclari nerede"),
+    "deep_learn": ("nova guncelle", "novayi guncelle", "nova yi guncelle", "kendini guncelle", "update nova", "update yourself",
+                   "veriyi aktar", "verileri aktar", "yeni verileri ogren", "learn new data", "bilgini guncelle", "veri aktar"),
+    "deep_learned": ("ne ogrendin", "neler ogrendin", "what did you learn", "bilgi defteri", "defterin", "son ogrendiklerin",
+                     "what have you learned"),
+    "probe": tuple(a for p in DS.PROBES for a in p[7]) + ("voyager",),
     "chance": ("ihtimal", "ihtimalim", "basari ihtimali", "basari ihtimalim", "olasilik", "sans", "basarir miyim", "basarir mi", "chance", "probability", "odds", "riskli mi",
                "basari orani", "will i succeed", "will it work", "tutar mi"),
     "convert": ("kac km/sa", "kac km/s", "kac km", "kac kelvin", "kelvin", "fahrenheit", "convert", "cevir", "in km",
@@ -163,6 +176,13 @@ INTENT_WORDS_ML = {
                   "астероид", "сближени"),
     "impact_risk": ("einschlag", "einschlagsrisiko", "einschlagswahrscheinlichkeit", "risque d impact", "probabilite d impact",
                     "riesgo de impacto", "probabilidad de impacto", "столкновени", "угроза столкновения"),
+    "deep_dsn": ("dsn now", "deep space network", "reseau deep space", "red de espacio profundo", "сеть дальней связи", "dsn"),
+    "deep_images": ("webb bild", "hubble bild", "neuestes bild", "image de webb", "image de hubble", "derniere image",
+                    "imagen del webb", "imagen del hubble", "ultima imagen", "снимок уэбба", "снимок хаббла", "последний снимок"),
+    "deep_list": ("raumsonden", "wo sind die sonden", "sondes spatiales", "ou sont les sondes", "sondas espaciales",
+                  "donde estan las sondas", "космические зонды", "где зонды"),
+    "deep_learn": ("nova aktualisieren", "aktualisiere nova", "mets nova a jour", "actualiza a nova", "обнови nova", "обнови нову"),
+    "deep_learned": ("was hast du gelernt", "qu as tu appris", "que aprendiste", "что ты узнала", "что ты узнал"),
     "fireballs": ("feuerball", "feuerkugel", "boliden", "boule de feu", "bolide", "bola de fuego", "bolido", "болид", "огненный шар"),
     "tubitak_news": ("tubitak", "тюбитак"),
     "exoplanets": ("exoplaneten", "wie viele exoplaneten", "exoplanetes", "combien d exoplanetes", "exoplanetas",
@@ -363,6 +383,14 @@ class NovaAI:
                 scores["compare"] += 1.5
         if "transfer" in scores and len(bodies) < 2 and not LX.has_any(norm, ("dan", "den", "tan", "ten", "from", "to", "a", "e", "ya", "ye")):
             scores["transfer"] *= 0.4                      # "Ay'da bir gün ne kadar sürer" yolculuk sorusu değil
+        pk = DS.find_probe(norm)
+        if pk:
+            self._probe = pk
+            img = LX.has_any(norm, ("goruntu", "goruntusu", "fotograf", "fotografi", "image", "images", "photo", "resim"))
+            if img and pk in ("jwst", "hubble"):
+                scores["deep_images"] = scores.get("deep_images", 0) + 4.0
+            else:
+                scores["probe"] = scores.get("probe", 0) + 3.5
         if "impact_risk" in scores and "asteroids" in scores:   # "asteroit çarpma riski": risk sorusu, geçiş listesi değil
             scores["impact_risk"] += scores["asteroids"]
         if bodies and not scores:
@@ -413,6 +441,21 @@ class NovaAI:
             return LV.impact_risk(self.tr_)[0]
         if intent == "fireballs":
             return LV.fireballs(self.tr_)[0]
+        if intent == "probe":
+            pk = DS.find_probe(norm) or getattr(self, "_probe", None) or "voyager1"
+            self._probe = pk
+            return DS.probe_answer(pk, self.tr_)[0]
+        if intent == "deep_dsn":
+            return DS.dsn_answer(self.tr_)[0]
+        if intent == "deep_images":
+            pk = DS.find_probe(norm)
+            return DS.images_answer(self.tr_, {"jwst": "webb", "hubble": "hubble"}.get(pk))[0]
+        if intent == "deep_list":
+            return DS.overview_answer(self.tr_)[0]
+        if intent == "deep_learn":
+            return DS.learn_answer(self.tr_, game=self.game)[0]
+        if intent == "deep_learned":
+            return DS.learned_answer(self.tr_)[0]
         if intent == "tubitak_news":
             return LV.tubitak_news(self.tr_, norm)[0]
         if intent == "exoplanets":
@@ -480,7 +523,9 @@ class NovaAI:
                        "'Signal delay to Mars'\n• 'How much does 80 kg weigh on the Moon?' · 'rocket equation isp 320 mass 500 t dry 150 t'\n"
                        "• 'What is delta-v?' · 'How do I earn money?' · 'What should I do?' · 'Status report'\n"
                        "• 'My depot' · 'My crew' · 'What to research?' · 'Check my rocket' · 'What do I need to go to Mars?'\n"
-                       "• 'Quiz' (trivia) · '7.8 km/s in km/h' · '5 AU in km'"))
+                       "• 'Quiz' (trivia) · '7.8 km/s in km/h' · '5 AU in km'")) + "\n" + \
+            self.L(("• 'Voyager 1 nerede?' · 'DSN kiminle konuşuyor?' · 'Son Webb görüntüsü' · 'NOVA'yı güncelle' · 'Ne öğrendin?'",
+                    "• 'Where is Voyager 1?' · 'Who is DSN talking to?' · 'Latest Webb image' · 'Update NOVA' · 'What did you learn?'"))
 
     def overview(self):
         """Güneş Sistemi özeti (gerçek veri): gezegenler, Güneş'e uzaklık ve uydu sayısı."""
