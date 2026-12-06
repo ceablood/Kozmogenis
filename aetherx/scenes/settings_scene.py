@@ -87,7 +87,7 @@ class SettingsScene(Scene):
     def rebuild(self):
         self.widgets = []
         self.rows = []
-        self.row_h = 46 if self.cat == "audio" else 56 if self.cat == "perf" else 48 if self.cat == "gpu" else ROW   # kalabalık sayfalar sık
+        self.row_h = 46 if self.cat == "audio" else 56 if self.cat == "perf" else 48 if self.cat == "gpu" else 54 if self.cat == "data" else ROW   # kalabalık sayfalar sık
         for i, (k, lab, ic) in enumerate(CATS):
             b = self.add(Button((40, PY + i * 58, 270, 50), lab, (lambda k=k: self.set_cat(k)), accent=C["violet"], icon=ic, size=15,
                                 style="tab"))
@@ -379,10 +379,21 @@ class SettingsScene(Scene):
         b.set_enabled(bool(SET.get("cloud_on") and _keys.get("github") and has), "Bulut kapalı, anahtar yok ya da kampanya yok")
         b = self.add(Button((CX + 225, y + 6, 215, 38), "BULUTTAN YÜKLE", CLOUD.pull, accent=C["gold"], size=13))
         b.set_enabled(bool(CLOUD.remote_newer), "Bulutta daha yeni bir kayıt yok")
+        bks = self.game.backups()
+        y = self.row("Kayıt yedekleri", tr("Her kayıtta bütünlük özeti yazılır; ana kayıt bozulursa en yeni sağlam yedek otomatik yüklenir. "
+                                           "Yedek: {0}/3.").format(len(bks)))
+        for k, (i, when, day) in enumerate(bks):
+            lab = "EMİN MİSİN?" if self.confirm == f"bk{i}" else f"YEDEK {i} · GÜN {day}"
+            b = self.add(Button((CX + k * 148, y + 6, 144, 38), lab, (lambda i=i: self.load_backup(i)), accent=C["gold"], size=12,
+                                tooltip=f"{when} tarihli yedeğe dön (şu anki ilerleme kaybolur)"))
+            b.pulse = self.confirm == f"bk{i}"
+        if not bks:
+            draw_none = self.add(Button((CX, y + 6, 440, 38), "HENÜZ YEDEK YOK", lambda: None, accent=C["text_dim"], size=13))
+            draw_none.set_enabled(False, "İlk yedek, kayıttan 10 dakika sonra oluşur")
         y = self.row("Ayarları sıfırla", "Görüntü, ses, oyun ve erişilebilirlik ayarları varsayılana döner (kampanya etkilenmez).")
         self.add(Button((CX, y + 6, 440, 38), "EMİN MİSİN? TEKRAR TIKLA" if self.confirm == "reset" else "VARSAYILANLARA DÖN",
                         self.reset, accent=C["orange"], size=14))
-        y = self.row("Kampanyayı sil", "Kayıt dosyası kalıcı olarak silinir. Geri alınamaz.")
+        y = self.row("Kampanyayı sil", "Kayıt dosyası ve yedekleri kalıcı olarak silinir. Geri alınamaz.")
         b = self.add(Button((CX, y + 6, 440, 38), "EMİN MİSİN? TEKRAR TIKLA" if self.confirm == "delete" else "KAYDI SİL", self.delete,
                             accent=C["red"], icon="cross", size=14, style="danger"))
         b.set_enabled(has or self.game.has_save(), "Kayıt yok")
@@ -432,6 +443,20 @@ class SettingsScene(Scene):
         self.app.fps_show = False
         self.confirm = None
         self.app.toast("Ayarlar varsayılana döndü", "orange", "settings")
+        self.rebuild()
+
+    def load_backup(self, i):
+        if self.confirm != f"bk{i}":
+            self.confirm = f"bk{i}"
+            self.rebuild()
+            return
+        self.confirm = None
+        if self.game.load(backup=i):
+            self.app.on_game_ready()
+            self.app.toast(self.game.load_note or "Yedek yüklendi", "gold", "save")
+            self.game.save()
+        else:
+            self.app.toast("Yedek okunamadı", "red", "warning")
         self.rebuild()
 
     def delete(self):

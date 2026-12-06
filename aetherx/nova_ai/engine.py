@@ -503,8 +503,13 @@ class NovaAI:
     def greet(self):
         n = self.game.name if self.game and self.game.s else None
         if n:
-            return self.L((f"Merhaba {n}! Bana gezegenleri, roket fiziğini ya da ajansının durumunu sorabilirsin.",
-                           f"Hello {n}! Ask me about planets, rocket physics or your agency's status."))
+            out = self.L((f"Merhaba {n}! Bana gezegenleri, roket fiziğini ya da ajansının durumunu sorabilirsin.",
+                          f"Hello {n}! Ask me about planets, rocket physics or your agency's status."))
+            k = DS.LEARNER.pending()
+            if k:
+                out += " " + self.L((f"Son aktarımdan beri sondalardan ve teleskoplardan {k} yeni bilgi geldi; 'NOVA'yı güncelle' dersen öğrenirim.",
+                                     f"{k} new facts have arrived from probes and telescopes since the last transfer; say 'update NOVA' and I'll learn them."))
+            return out
         return self.L(("Merhaba! Ben NOVA. Bana uzayla ilgili her şeyi sorabilirsin.", "Hello! I'm NOVA. Ask me anything about space."))
 
     def identity(self):

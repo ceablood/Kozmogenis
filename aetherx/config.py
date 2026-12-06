@@ -28,7 +28,7 @@ AUTOSAVE_SEC = 30.0
 SAVE_DIR = Path.home() / ".aetherx"
 SAVE_FILE = SAVE_DIR / "kampanya.json"
 SETTINGS_FILE = SAVE_DIR / "ayarlar.json"
-SAVE_VERSION = 4
+SAVE_VERSION = 5
 
 # ---------------------------------------------------------------------------
 # EKONOMİ
