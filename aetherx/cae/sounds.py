@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // KOZMİK SES MOTORU — SES TASARIMI
+KOZMOGENİS // KOZMİK SES MOTORU — SES TASARIMI
   PlanetaryAmbienceEngine · AtmosphericAudioEngine · OceanAudioEngine · GeologicalAudioEngine ·
   FloraAudioEngine · FaunaAudioEngine · MicrobialAudioEngine · EcosystemAudioEngine · WeatherAudioEngine ·
   SpacecraftAudioEngine

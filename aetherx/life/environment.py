@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // GEZEGEN ÇEVRE MOTORU (PlanetEnvironmentEngine)
+KOZMOGENİS // GEZEGEN ÇEVRE MOTORU (PlanetEnvironmentEngine)
 
 Güneş Sistemi cisimleri: NASA NSSDC bilgi tabloları (nssdc.gsfc.nasa.gov/planetary/factsheet).
   kütle, yarıçap, yerçekimi, dönüş ve yörünge süresi, Güneş'e uzaklık, Güneş ışınımı (W/m²),

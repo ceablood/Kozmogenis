@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // ORGANİZMALAR, EVRİM VE EKOSİSTEM
+KOZMOGENİS // ORGANİZMALAR, EVRİM VE EKOSİSTEM
   MicrobialLifeEngine · FloraEvolutionEngine · FaunaEvolutionEngine · EvolutionEngine · EcosystemSimulationEngine
 
 Model (oyun ölçeğinde, açıklanabilir):

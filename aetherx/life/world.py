@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // YAŞAYAN GEZEGEN (KOZMOGENİS LIFE ENGINE birleşimi)
+KOZMOGENİS // YAŞAYAN GEZEGEN (KOZMOGENİS LIFE ENGINE birleşimi)
   ProceduralLifeGenerator · EnvironmentalChangeEngine · PlanetaryTimelineEngine · LifeWorld
 
 Gerçek / kurgu ayrımı:

@@ -18,7 +18,8 @@ from . import events, keys, log, net
 
 BASE = "https://api.github.com"
 FILE = "aetherx_kayit.json"
-DESC = "AETHER-X bulut kaydı (otomatik)"
+DESC = "Kozmogenis bulut kaydı (otomatik)"
+LEGACY_DESC = "AETHER-X bulut kaydı (otomatik)"      # eski sürümlerin oluşturduğu gist de bulunur
 FORMAT = "aetherx-bulut-1"
 RETRY = 60.0
 
@@ -75,7 +76,7 @@ class Cloud:
 
     # ------------------------------------------------------------ işlemler
     def connect(self):
-        """Anahtarı dener; gist kimliği yoksa var olan AETHER-X gist'ini arar, bulamazsa ilk gönderimde oluşturulur."""
+        """Anahtarı dener; gist kimliği yoksa var olan KOZMOGENİS gist'ini arar, bulamazsa ilk gönderimde oluşturulur."""
         if not (self.enabled() and self.token()):
             self.state = "unconfigured" if self.enabled() else "off"
             return False
@@ -147,7 +148,7 @@ class Cloud:
             self.state, self.message = "error", f"yanıt okunamadı: {ex}"
             return
         if kind == "connect":
-            gist = d if isinstance(d, dict) else next((g for g in d if g.get("description") == DESC and FILE in g.get("files", {})), None)
+            gist = d if isinstance(d, dict) else next((g for g in d if g.get("description") in (DESC, LEGACY_DESC) and FILE in g.get("files", {})), None)
             if gist:
                 self._set().set("cloud_gist", gist["id"])
                 self._read_remote(gist)

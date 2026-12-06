@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // KOZMİK SES MOTORU (CAE) — ÇEKİRDEK
+KOZMOGENİS // KOZMİK SES MOTORU (CAE) — ÇEKİRDEK
   AudioCore · AudioMixer · AudioSettingsManager · AudioAccessibilityManager · AudioAssetManager ·
   AudioPerformanceManager · SpatialAudioEngine · AudioEventManager · DynamicMusicEngine
 
@@ -18,7 +18,7 @@ from . import sounds as SD
 from . import synth as S
 
 CATEGORIES = ("ana", "ortam", "canlı", "atmosfer", "okyanus", "jeoloji", "uzay aracı", "arayüz", "müzik", "sinematik")
-LICENSE = "Özgün — AETHER-X içinde prosedürel sentez (numpy); üçüncü taraf kayıt yok, lisans gerektirmez"
+LICENSE = "Özgün — KOZMOGENİS içinde prosedürel sentez (numpy); üçüncü taraf kayıt yok, lisans gerektirmez"
 
 
 # ===================================================================== ayarlar

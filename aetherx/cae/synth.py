@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // KOZMİK SES MOTORU — SENTEZ ÇEKİRDEĞİ
+KOZMOGENİS // KOZMİK SES MOTORU — SENTEZ ÇEKİRDEĞİ
 Bütün sesler bu projede numpy ile üretilir (ses dosyası, lisans gerektiren kayıt yok).
 
 Cızırtı neden vardı, nasıl giderildi:

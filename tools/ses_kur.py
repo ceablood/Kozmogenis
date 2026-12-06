@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X masaüstü seslendirme kurulumu (isteğe bağlı, bir kez).
+KOZMOGENİS masaüstü seslendirme kurulumu (isteğe bağlı, bir kez).
   python tools/ses_kur.py
 1) Piper TTS'yi kurar (pip install piper-tts; açık kaynak, çevrimdışı çalışır).
 2) Türkçe "fahrettin" sesini Hugging Face'teki resmî rhasspy/piper-voices deposundan indirir (~60 MB) ve SHA-256 ile
    doğrular. Veri seti lisansı: CC0. Not: model, İngilizce "lessac" sesinden ince ayarlanmıştır; lessac veri setinin
-   lisansı araştırma/ticari olmayan kullanım içindir. AETHER-X ücretsiz, ticari olmayan bir oyundur.
+   lisansı araştırma/ticari olmayan kullanım içindir. KOZMOGENİS ücretsiz, ticari olmayan bir oyundur.
 Dosyalar oyunun kayıt klasörüne (…/.aetherx/ses/) yazılır; oyun açılışta bulursa NOVA gerçek sesle konuşur.
 Tarayıcı sürümü bu kuruluma ihtiyaç duymaz (tarayıcının kendi Türkçe sesini kullanır).
 """

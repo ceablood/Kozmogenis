@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X GPU MOTORU
+KOZMOGENİS GPU MOTORU
 Ekran kartında (OpenGL 3.3 çekirdek profil, moderngl) çalışan 3B motor. Yazılımla çizen eski motorun
 (colony3d / mars.render) yerine geçer; ekran kartı yoksa (tarayıcı, sürücüsüz makine) oyun eski çiziciyle sürer.
 

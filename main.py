@@ -6,7 +6,7 @@
 # ]
 # ///
 """
-AETHER-X  //  Uzay Ajansı Komuta Simülasyonu
+KOZMOGENİS  //  Uzay Ajansı Komuta Simülasyonu
 
 En kolay başlatma:
     Windows : BASLAT.bat dosyasına çift tıkla
@@ -77,10 +77,10 @@ def pip_install(*pkgs):
 
 def ensure_deps():
     if sys.version_info < (3, 8):
-        msg = (f"Python {sys.version.split()[0]} is too old. AETHER-X needs Python 3.8 or newer.\n"
+        msg = (f"Python {sys.version.split()[0]} is too old. KOZMOGENİS needs Python 3.8 or newer.\n"
                "Install a current version from https://www.python.org/downloads/")
         say(msg)
-        popup("AETHER-X", msg)
+        popup("KOZMOGENİS", msg)
         pause()
         sys.exit(1)
     need = []
@@ -99,7 +99,7 @@ def ensure_deps():
             msg = ("The required libraries could not be installed.\nRun this in a terminal:\n\n"
                    f'  "{sys.executable}" -m pip install pygame-ce numpy\n\nthen start the game again.')
             say(msg)
-            popup("AETHER-X", msg)
+            popup("KOZMOGENİS", msg)
             pause()
             sys.exit(1)
         import importlib
@@ -111,7 +111,7 @@ def ensure_deps():
             msg = ("The libraries were installed but could not be loaded. Close the game and start it again.\n"
                    "If the problem persists:  python -m pip uninstall -y pygame  then  python -m pip install pygame-ce numpy")
             say(msg)
-            popup("AETHER-X", msg)
+            popup("KOZMOGENİS", msg)
             pause()
             sys.exit(1)
 
@@ -140,9 +140,9 @@ def main():
                 f.write(info + tb)
         except Exception:
             pass
-        say("\nAETHER-X closed because of an error:\n" + tb)
+        say("\nKOZMOGENİS closed because of an error:\n" + tb)
         say(f"Details were written to: {LOG}")
-        popup("AETHER-X error", "The game closed because of an error.\n\n" + tb.strip().splitlines()[-1] +
+        popup("KOZMOGENİS error", "The game closed because of an error.\n\n" + tb.strip().splitlines()[-1] +
               f"\n\nDetails: {LOG}\nYou can share this file with the developer.")
         try:
             import pygame

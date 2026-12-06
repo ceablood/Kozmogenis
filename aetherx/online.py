@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // CANLI SIRALAMA (istemci)
+KOZMOGENİS // CANLI SIRALAMA (istemci)
   * Skor: kademe (seviye), para, koloniler, başarımlar, başarılı görevler ve keşfedilen türlerden hesaplanır.
   * Yerel sıralama: bu cihazdaki kampanyalar (SAVE_DIR/leaderboard.json).
   * Çevrimiçi sıralama: AYARLAR > OYUN'daki sunucu adresine bağlanır (server/leaderboard_server.py; anahtarsız, CORS açık).

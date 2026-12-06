@@ -90,10 +90,11 @@ def _load():
     global _TABLE, _TPL
     if _TABLE is not None:
         return
-    from . import tx_engine, tx_kb
+    from . import tx_deep, tx_engine, tx_kb
     _TABLE = {}
     _TABLE.update(tx_kb.T)
     _TABLE.update(tx_engine.T)
+    _TABLE.update(tx_deep.T)
     _TPL = []
     for en, tgt in _TABLE.items():
         if "{0}" not in en:

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // YAŞAM GÖRSELLERİ
+KOZMOGENİS // YAŞAM GÖRSELLERİ
 Yaşam Motorunun verisinden çizilen görseller (hepsi prosedürel; dış görsel dosyası yok):
   * species_art  : türün figürü, genomundan türetilir — alem (bitki/mantar/mikrop/hayvan), yaşam alanı (kara/su/hava/
                    yeraltı/buzaltı), beden boyu (log10 m), beslenme (etçil: kırmızı vurgu), sosyallik. Gerçek gruplar

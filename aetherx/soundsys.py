@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X SES YÖNETİCİSİ (kategori + konum katmanı; ses üretimi audio.py'de)
+KOZMOGENİS SES YÖNETİCİSİ (kategori + konum katmanı; ses üretimi audio.py'de)
 Kategoriler ve ayarlardaki düzey anahtarı:
   ambient (amb) · vehicle (vehicle) · npc (npc) · interaction (sfx) · alert (alert) · music (music) · ui (ui) · voice (voice)
 Kurallar:

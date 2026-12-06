@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // ÇEKİRDEK
+KOZMOGENİS // ÇEKİRDEK
 Oyun modüllerinin birbirini doğrudan çağırmadan, kontrollü arayüzlerle konuştuğu altyapı:
   log.py      — hata ve olay günlüğü (bellekte halka tampon + masaüstünde dosya)
   events.py   — olay yolu: yayınla/abone ol; bir abonenin hatası ötekileri ve oyunu durdurmaz

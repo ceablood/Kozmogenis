@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AETHER-X // YAŞANABİLİRLİK MOTORU (PlanetHabitabilityEngine)
+KOZMOGENİS // YAŞANABİLİRLİK MOTORU (PlanetHabitabilityEngine)
 
 Yaşanabilirlik = koşulların BİLİNEN yaşama uygunluğu. Yaşamın gerçekten bulunması ayrı bir sorudur:
 sonuçta `life_detected` alanı yalnız çevre verisindeki `known_life` bilgisinden gelir (NASA: yalnız Dünya).
