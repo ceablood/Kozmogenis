@@ -7,7 +7,7 @@ Oyunun 3B Mars kolonisi artık ekran kartında (OpenGL 3.3 çekirdek profil, [mo
 - moderngl kurulu olmayan ya da OpenGL 3.3 açamayan makineler,
 - **AYARLAR > PERFORMANS > GPU motoru** kapalıyken.
 
-**Boyut:** 75 Python dosyası (gölgelendiriciler dahil), **15.007 satır**. Sayım
+**Boyut:** 72 Python dosyası (gölgelendiriciler dahil), **13.833 satır** (5.0.da 15.007; 5.2.de Mars ekranı modülleri çıktı, koloni görünümü eklendi). Sayım
 `find aetherx/engine -name "*.py" | xargs cat | wc -l` ile yapıldı; dolgu kod yoktur. Her modülün başında ne yaptığı,
 hangi gerçek veriyi kullandığı ve hangi değerlerin **varsayım** olduğu yazar.
 
@@ -88,7 +88,7 @@ listesi `help` ile alınır. Bazıları:
 SDL_VIDEODRIVER=dummy python3 -m unittest discover -s tests
 ```
 
-183 test var (5.2'de Mars keşif ekranı testleri kaldırıldı, koloni GPU ve Uzay Programı testleri eklendi). Ölçüm: `python3 -m aetherx.engine.benchmark --planet moon`. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
+194 test var (5.3: derin uzay verisi testleri eklendi). Ölçüm: `python3 -m aetherx.engine.benchmark --planet moon`. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
 
 ## Dürüst sınırlar
 
