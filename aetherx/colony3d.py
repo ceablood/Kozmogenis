@@ -85,6 +85,42 @@ def _hull(pts):
     return lo[:-1] + up[:-1]
 
 
+
+_GROUND_FIELD = {}
+
+
+def ground_field(planet, n):
+    """Zemin renk deseni (n x n, 0..1) ve krater kenarı katsayısı (-1..1). Tutarlı gürültü: büyük açık/koyu bölgeler
+    (Ay'da denizler/yüksek yaylalar, Mars'ta toz ve kaya alanları) + orta ölçekli ayrıntı. Ay'da çanaklar koyu,
+    kenarlar açık. Tohumlu ve önbellekli: her açılışta aynı görünür."""
+    key = (planet, n)
+    if key in _GROUND_FIELD:
+        return _GROUND_FIELD[key]
+    rng = np.random.default_rng(sum(map(ord, planet)) * 7 + n)
+
+    def smooth(cells):
+        g = rng.random((cells + 1, cells + 1)).astype(F32)
+        t = np.linspace(0, cells, n, dtype=F32)
+        i0 = np.minimum(t.astype(int), cells - 1)
+        f = t - i0
+        f = f * f * (3 - 2 * f)
+        a = g[i0][:, i0] * (1 - f)[None, :] + g[i0][:, i0 + 1] * f[None, :]
+        b = g[i0 + 1][:, i0] * (1 - f)[None, :] + g[i0 + 1][:, i0 + 1] * f[None, :]
+        return a * (1 - f)[:, None] + b * f[:, None]
+
+    field = 0.62 * smooth(3) + 0.38 * smooth(9)
+    field = (field - field.min()) / max(1e-6, float(field.max() - field.min()))
+    rim = np.zeros((n, n), F32)
+    if planet in ("moon", "mars"):
+        zz, xx = np.mgrid[0:n, 0:n].astype(F32)
+        for _ in range(7 if planet == "moon" else 3):
+            cx, cz, r = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(1.5, n * 0.09)
+            d = np.hypot(xx - cx, zz - cz) / r
+            rim += np.where(d < 1.0, -0.6 * (1 - d * d), 0) + np.where((d >= 1.0) & (d < 1.35), 0.7 * (1 - (d - 1) / 0.35), 0)
+        rim = np.clip(rim, -1, 1)
+    _GROUND_FIELD[key] = (field, rim)
+    return field, rim
+
 class Mesh:
     """Yüz listesi: her yüz 3-4 köşe, renk, iç nokta (normal yönü için), çift yüz ve ışıma bayrakları."""
 
@@ -1096,11 +1132,13 @@ class Colony3D:
         pal = PALETTE[self.planet]
         rng = random.Random(7)
         h = self.heights
+        field, rim = ground_field(self.planet, N)
         for z in range(N):
             for x in range(N):
                 x0, z0 = x - HALF, z - HALF
-                k = rng.random()
-                base = np.array(pal[0], F32) * (1 - k * 0.25) + np.array(pal[1], F32) * k * 0.25
+                k = 0.85 * field[z, x] + 0.15 * rng.random()
+                base = np.array(pal[0], F32) * (1 - k * 0.9) + np.array(pal[1], F32) * k * 0.9   # zemin -> zemin2
+                base = base * (1.06 + 0.28 * rim[z, x] - 0.1 * k)
                 if (x, z) in self.blocked:
                     base = base * 0.9
                 col = tuple(int(c) for c in np.clip(base, 0, 255))

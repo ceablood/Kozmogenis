@@ -310,7 +310,7 @@ def space_layers(palette, vig, strength=1.0):
     g = _CACHE.get(key)
     if g is None:
         size = vig.get_size()
-        add, mul = _combined(size, p["haze"], round(0.8 * strength, 2), p["warm"], p["cool"])
+        mul, add = _combined(size, p["haze"], round(0.8 * strength, 2), p["warm"], p["cool"])   # sıra: (çarpma, toplama)
         mulv = mul.copy()
         mulv.blit(vig, (0, 0))                        # siyah alfa katmanı = (1 - a) ile çarpma
         try:

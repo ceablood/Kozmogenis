@@ -496,8 +496,58 @@ class ShootingStars:
 # ===========================================================================
 # TAM ARKA PLAN
 # ===========================================================================
+_MW_CACHE = {}
+MW_TINT = {"deep": (150, 165, 210), "ember": (210, 170, 140), "violet": (175, 150, 215)}
+
+
+def milky_way(palette, seed):
+    """Samanyolu kuşağı (bir kez hesaplanır, önbellekte): çapraz bir şeritte yoğunlaşan sönük yıldız tozu, yaygın ışık
+    ve şeridin ortasında düzensiz koyu toz bulutu (gerçek Samanyolu'ndaki Büyük Yarık gibi). Siyah zemin üstüne çizilir,
+    ekleyerek (BLEND_RGB_ADD) karıştırılır. numpy yoksa None."""
+    key = (palette, seed)
+    if key in _MW_CACHE:
+        return _MW_CACHE[key]
+    try:
+        import numpy as np
+    except ImportError:
+        _MW_CACHE[key] = None
+        return None
+    rng = np.random.default_rng(seed)
+    gw, gh = W // 4, H // 4                          # çeyrek çözünürlükte hesap, sonra yumuşak büyütme
+    yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
+    ang = rng.uniform(-0.55, -0.25)
+    c0 = gh * rng.uniform(0.35, 0.6)
+    d = (yy - (c0 + (xx - gw / 2) * math.tan(ang))) * math.cos(ang)
+    def noise(n):                                    # düşük frekanslı değer gürültüsü
+        g = rng.random((n, max(2, n * gh // gw))).astype(np.float32)
+        s_ = pygame.transform.smoothscale(pygame.surfarray.make_surface(np.repeat((g * 255).astype(np.uint8)[..., None], 3, 2)), (gw, gh))
+        return pygame.surfarray.array_red(s_).T.astype(np.float32) / 255.0
+    n1, n2 = noise(9), noise(23)
+    width = gh * 0.16 * (0.8 + 0.5 * n1)
+    band = np.exp(-(d / width) ** 2)
+    glow = band * (0.55 + 0.45 * n2)
+    lane = np.exp(-((d + width * 0.15 * (n1 - 0.5) * 4) / (width * 0.28)) ** 2) * np.clip(n2 * 1.6 - 0.35, 0, 1)
+    glow = np.clip(glow - 0.75 * lane, 0, 1)
+    tint = np.array(MW_TINT.get(palette, MW_TINT["deep"]), np.float32) / 255.0
+    img = (glow[..., None] * 52.0 * tint).transpose(1, 0, 2)
+    small = pygame.surfarray.make_surface(np.clip(img, 0, 255).astype(np.uint8))
+    surf = pygame.transform.smoothscale(small, (W, H))
+    # şeritte yoğunlaşan sönük yıldız tozu (tam çözünürlük, tek piksel)
+    px = pygame.surfarray.pixels3d(surf)
+    n = 9000
+    sx = rng.integers(0, W, n)
+    sy = rng.integers(0, H, n)
+    keep = rng.random(n) < (0.08 + 0.92 * band[sy // 4 % gh, sx // 4 % gw] * (1 - 0.8 * lane[sy // 4 % gh, sx // 4 % gw]))
+    sx, sy = sx[keep], sy[keep]
+    br = rng.uniform(22, 90, len(sx))[:, None] * (0.75 + 0.25 * tint[None, :])
+    px[sx, sy] = np.clip(px[sx, sy] + br, 0, 255).astype(np.uint8)
+    del px
+    _MW_CACHE[key] = surf
+    return surf
+
+
 class SpaceBackground:
-    """Derin uzay gradyanı + nefes alan nebula + yıldızlar + kayan yıldızlar + vinyet."""
+    """Derin uzay gradyanı + nefes alan nebula + Samanyolu + yıldızlar + kayan yıldızlar + vinyet."""
 
     _BASE_CACHE = {}
 
@@ -511,6 +561,7 @@ class SpaceBackground:
             cached = (grad, neb, vig)
             SpaceBackground._BASE_CACHE[key] = cached
         self.grad, self.nebula, self.vig = cached
+        self.seed = seed
         self.stars = Starfield(W, H, stars, seed + 5)
         self.shooting = ShootingStars()
         self.tint = tint
@@ -550,6 +601,9 @@ class SpaceBackground:
                 except pygame.error:
                     pass
             self._comp.blit(self.grad, (0, 0))
+            mw = milky_way(self.palette, self.seed)
+            if mw is not None:
+                self._comp.blit(mw, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
             self.nebula.draw_params(self._comp, p[0])
             if layers:
                 self._comp.blit(layers[0], (0, 0), special_flags=pygame.BLEND_RGB_ADD)

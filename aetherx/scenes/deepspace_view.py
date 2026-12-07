@@ -10,6 +10,7 @@ DERİN UZAY GÖRÜNÜMÜ (Uzay Programı ekranının son sekmesi) — gerçek so
   * NOVA'YA AKTAR: gelen veri NOVA'nın bilgi defterine işlenir (nova_ai/deepspace.Learner).
 """
 import math
+import random
 import time
 
 import pygame
@@ -32,6 +33,19 @@ def rpx(au, R):
     """Logaritmik yarıçap: 0 AB → 0, 180 AB → R."""
     return R * math.log1p(max(0.0, au) / 0.25) / math.log1p(R_MAX_AU / 0.25)
 
+
+
+PLANET_RAD = {"earth": 3.5, "mars": 3, "jupiter": 6.5, "saturn": 5.5, "uranus": 4.5, "neptune": 4.5}
+
+
+def shade_ball(surf, c, rad, col, to_sun):
+    """Güneş yönünden aydınlatılmış küçük küre: gece yarısı koyu, gündüz yarısı açık, Güneş'e bakan kenarda parlama."""
+    x, y = c
+    d = math.hypot(*to_sun) or 1.0
+    ux, uy = to_sun[0] / d, to_sun[1] / d
+    pygame.draw.circle(surf, scale_color(col, 0.32), (round(x), round(y)), round(rad))
+    pygame.draw.circle(surf, col, (round(x + ux * rad * 0.28), round(y + uy * rad * 0.28)), max(1, round(rad * 0.8)))
+    pygame.draw.circle(surf, scale_color(col, 1.35), (round(x + ux * rad * 0.5), round(y + uy * rad * 0.5)), max(1, round(rad * 0.35)))
 
 class DeepSpaceView:
     def __init__(self, scene):
@@ -105,8 +119,18 @@ class DeepSpaceView:
         draw_text(surf, "heliopoz ~120 AB", (cx + int(hp * 0.62), cy - int(hp * 0.78)), 10, (130, 110, 170))
         for au in (1, 10, 100):
             draw_text(surf, f"{au} AB", (cx + int(rpx(au, R)) + 2, cy + 2), 9, (90, 100, 130))
-        draw_glow(surf, (cx, cy), 34, (255, 200, 110), 1.0)
-        pygame.draw.circle(surf, (255, 230, 160), (cx, cy), 6)
+        # kuşaklar: asteroit kuşağı (2,2-3,2 AB) ve Kuiper kuşağı (30-50 AB); noktalar temsilîdir, gerçek cisim konumu değil
+        for lo, hi, n, col in ((2.2, 3.2, 170, (120, 112, 96)), (30.0, 50.0, 220, (84, 100, 130))):
+            rng = random.Random(int(lo * 10))
+            for _ in range(n):
+                au = lo + (hi - lo) * rng.random() ** 1.3
+                a = rng.random() * math.tau + t * 0.004 / au ** 1.5      # iç kuşak daha hızlı döner (Kepler, görsel hız)
+                rr = rpx(au, R)
+                surf.set_at((int(cx + math.cos(a) * rr), int(cy - math.sin(a) * rr)), scale_color(col, 0.7 + 0.6 * rng.random()))
+        draw_glow(surf, (cx, cy), 46, (255, 170, 80), 0.55)
+        draw_glow(surf, (cx, cy), 24, (255, 220, 150), 1.0)
+        pygame.draw.circle(surf, (255, 236, 180), (cx, cy), 7)
+        pygame.draw.circle(surf, (255, 252, 235), (cx, cy), 4)
         hz = {p[0]: DS.position(p[0])[0] for p in DS.PROBES}
         pos = {}
         for name, au in ORBITS.items():
@@ -118,8 +142,15 @@ class DeepSpaceView:
             px, py = cx + math.cos(a) * rr, cy - math.sin(a) * rr
             pos[name] = (px, py)
             col = PLANET_COL[name]
-            draw_glow(surf, (px, py), 9, col, 0.45)
-            pygame.draw.circle(surf, col, (int(px), int(py)), 4 if name in ("jupiter", "saturn") else 3)
+            rad = PLANET_RAD.get(name, 3)
+            draw_glow(surf, (px, py), rad * 3, col, 0.35)
+            if name == "saturn":                             # halka (arka yarısı gezegenin arkasında kalır)
+                ring = pygame.Rect(0, 0, rad * 5, rad * 1.8)
+                ring.center = (int(px), int(py))
+                pygame.draw.arc(surf, scale_color(col, 0.8), ring, 0, math.pi, 1)
+            shade_ball(surf, (px, py), rad, col, (cx - px, cy - py))
+            if name == "saturn":
+                pygame.draw.arc(surf, scale_color(col, 1.1), ring, math.pi, math.tau, 1)
         for name, lab in (("earth", "Dünya"), ("mars", "Mars"), ("jupiter", "Jüpiter"), ("saturn", "Satürn"),
                           ("uranus", "Uranüs"), ("neptune", "Neptün")):
             draw_text(surf, lab, (pos[name][0] + 6, pos[name][1] - 14), 9, scale_color(PLANET_COL[name], 0.85))
