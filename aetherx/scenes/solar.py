@@ -379,6 +379,7 @@ class SolarScene(Scene):
             proj.append((float(vz), key, float(sx), float(sy), float(pr), v, b))
         proj.sort()
         self.screen_pos = {}
+        sys_labels = []
         for vz, key, sx, sy, pr, v, b in proj:
             R = max(3, int(b["R"] * zf * pr))
             if not (-80 < sx < W + 80 and -80 < sy < H + 80):
@@ -410,10 +411,36 @@ class SolarScene(Scene):
             hov = self.hover == key
             if hov:
                 pygame.draw.circle(surf, C["gold"], (int(sx), int(sy)), R + 9, 1)
-            draw_text(surf, pick(b["name"]), (sx, sy + R + (10 if key != "saturn" else R * 0.6 + 8)), 14 if not hov else 16,
-                      C["white"], bold=True, anchor="midtop", alpha=int(255 * alpha), raw=True)
+            sys_labels.append((hov or key == self.sel, vz, pick(b["name"]), sx, sy, R, key, hov))
+        self.place_sys_labels(surf, sys_labels, alpha)
         if alpha > 0.6:
             self.draw_sys_labels(surf, cam)
+
+    def place_sys_labels(self, surf, labels, alpha):
+        """Gezegen adları en son, çakışmadan yerleştirilir: önce seçili/üzerinde durulan, sonra ekranda büyük görünen.
+        Altı doluysa gezegenin üstüne, orası da doluysa (yalnız sıradan etiket) çizilmez. Ad görüş alanından taşmaz."""
+        placed = []
+        for pri, vz, name, sx, sy, R, key, hov in sorted(labels, key=lambda a: (not a[0], -a[5])):
+            if not VIEW.collidepoint(sx, sy):                 # merkezi görüş alanı dışındaki gezegene ad yazılmaz
+                continue
+            size = 16 if hov else 14
+            w, h = font(size, True).size(name)
+            below = sy + R + (10 if key != "saturn" else R * 0.6 + 8)
+            x = clamp(sx, VIEW.x + w / 2 + 4, VIEW.right - w / 2 - 4)
+            for y in (below, sy - R - 8 - h):
+                rect = pygame.Rect(int(x - w / 2) - 3, int(y) - 1, w + 6, h + 2)
+                if not any(rect.colliderect(o) for o in placed):
+                    break
+            else:
+                if not pri:
+                    continue
+                y = below
+            if not VIEW.collidepoint(x, y):
+                continue
+            placed.append(rect)
+            draw_text(surf, name, (x + 1, y + 1), size, (0, 0, 0), bold=True, anchor="midtop", alpha=int(200 * alpha), raw=True)
+            draw_text(surf, name, (x, y), size, C["gold"] if pri and not hov else C["white"], bold=True, anchor="midtop",
+                      alpha=int(255 * alpha), raw=True)
 
     def blit_arr(self, surf, arr, x, y, alpha=1.0):
         s = S3.to_surface(arr)

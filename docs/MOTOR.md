@@ -88,7 +88,7 @@ listesi `help` ile alınır. Bazıları:
 SDL_VIDEODRIVER=dummy python3 -m unittest discover -s tests
 ```
 
-203 test var (5.3: derin uzay verisi testleri; 5.4: kayıt sistemi testleri). Ölçüm: `python3 -m aetherx.engine.benchmark --planet moon`. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
+208 test var (5.3: derin uzay verisi testleri; 5.4: kayıt sistemi testleri; 5.5: grafik testleri). Ölçüm: `python3 -m aetherx.engine.benchmark --planet moon`. GPU testleri başsız EGL bağlamıyla çalışır. Ekran kartı yoksa bu testler atlanır; diğerleri çalışır.
 
 ## Dürüst sınırlar
 

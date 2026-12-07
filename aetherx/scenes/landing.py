@@ -147,6 +147,7 @@ class LandingScene(Scene):
         self.ps = ParticleSystem(1800)
         self.shake = Shake()
         self.sky_cache = {}
+        self.haze_cache = {}
 
     # ------------------------------------------------------------------ giriş
     def enter(self, **kw):
@@ -213,10 +214,25 @@ class LandingScene(Scene):
                      f"eğmek için A-D. İstersen L ile iniş desteğini açarım.", "calm")
 
     def _far_hills(self):
+        """Üç sıra uzak tepe (uzaktan yakına). Her sıra kendi paralaks oranıyla kayar; atmosferli gezegende uzak sıra
+        gökyüzü rengine karışır (hava perspektifi), Ay'da pus yoktur, sıralar yalnız gölge tonuyla ayrılır."""
         rnd = random.Random(self.key)
-        ph = [rnd.uniform(0, math.tau) for _ in range(3)]
-        return [0.5 + 0.3 * math.sin(i / 9 + ph[0]) + 0.15 * math.sin(i / 3.3 + ph[1]) + 0.05 * math.sin(i * 1.7 + ph[2])
-                for i in range((W + 40) // 20 + 1)]
+        sky_bot = self.b["sky"][1]
+        far = self.b["far"]
+        haze = 0.0 if self.key == "moon" else 0.55
+        layers = []
+        for li, (par, amp, lift, wav) in enumerate(((0.008, 46, 86, 13.0), (0.02, 60, 46, 8.0), (0.045, 54, 10, 5.0))):
+            ph = [rnd.uniform(0, math.tau) for _ in range(4)]
+            n = (W + 80) // 16 + 2
+            hs = [0.55 + 0.28 * math.sin(i / wav + ph[0]) + 0.12 * math.sin(i / (wav * 0.37) + ph[1])
+                  + 0.05 * math.sin(i * 1.3 + ph[2]) + 0.03 * math.sin(i * 2.9 + ph[3]) for i in range(n)]
+            k = haze * (1 - li / 2.5)                          # en uzak sıra en puslu
+            dk = 1.0 if self.key != "moon" else (0.8 + 0.15 * li)
+            col = tuple(int(clamp((far[j] * dk) * (1 - k) + sky_bot[j] * k, 0, 255)) for j in range(3))
+            if self.key != "moon":
+                col = scale_color(col, 0.86 + 0.07 * li)
+            layers.append((par, amp, lift, hs, col))
+        return layers
 
     # --------------------------------------------------------------- eylemler
     def toggle_assist(self):
@@ -577,18 +593,33 @@ class LandingScene(Scene):
             art.draw_planet(surf, "earth", (W - 260, 150), 46)
         else:
             draw_glow(surf, (W - 300, 130), 180, (255, 236, 200) if self.key == "mars" else (255, 220, 150), 0.35)
-        # uzak tepeler (paralaks)
-        far = self.b["far"]
+            if self.key == "mars":                       # Mars'tan Güneş Dünya'dakinin ~2/3'ü büyüklüğünde görünür
+                draw_glow(surf, (W - 300, 130), 46, (255, 250, 235), 0.55)
+                pygame.draw.circle(surf, (255, 252, 240), (W - 300, 130), 11)
+        # uzak tepeler: üç paralaks sırası, uzaktan yakına
         base_y = self.to_screen(0, self.terrain.at(L.x))[1]
         hy = clamp(base_y - 60, H * 0.35, H + 40)
-        pts = [(0, H)]
-        for i, v in enumerate(self.far):
-            x = i * 20 - (self.cam[0] * 0.02) % 20
-            pts.append((x, hy - 20 - v * 60))
-        pts.append((W, H))
-        pygame.draw.polygon(surf, far, pts)
+        for par, amp, lift, hs, col in self.far:
+            off = (self.cam[0] * par * self.scale ** 0.3) % 16
+            pts = [(-16, H)]
+            for i, v in enumerate(hs):
+                pts.append((i * 16 - off - 16, hy - lift - v * amp))
+            pts.append((W + 16, H))
+            pygame.draw.polygon(surf, col, pts)
+            if self.key == "moon":                       # Ay: sert güneş, tepelerin üst kenarı ışık alır
+                pygame.draw.lines(surf, scale_color(col, 1.35), False, pts[1:-1], 1)
         if self.key != "moon":
             overlay(surf, self.b["sky"][1] + (40,))
+            # ufuk pusu: atmosferde ışık saçılır, ufka yakın hava açık renkte görünür
+            hz = self.haze_cache.get((self.key, int(hy) // 4))
+            if hz is None:
+                hz = pygame.Surface((W, 160), pygame.SRCALPHA)
+                c = scale_color(self.b["sky"][1], 1.12)
+                for yy in range(160):
+                    a_ = int(70 * math.sin(math.pi * yy / 160) ** 2)
+                    hz.fill(c + (a_,), (0, yy, W, 1))
+                self.haze_cache[(self.key, int(hy) // 4)] = hz
+            surf.blit(hz, (0, hy - 150))
         # zemin
         x_left = self.cam[0] - (W * 0.5 + 20) / self.scale
         x_right = self.cam[0] + (W * 0.5 + 20) / self.scale
@@ -602,6 +633,11 @@ class LandingScene(Scene):
         if pts:
             poly = pts + [(W + 40, H + 40), (-40, H + 40)]
             pygame.draw.polygon(surf, self.b["ground2"], poly)
+            # derinlik: yüzeyin altı aşağı doğru katman katman koyulaşır (regolit -> ana kaya)
+            for j, dy in enumerate((50, 130, 240)):
+                d_ = dy * min(2.0, max(0.5, self.scale))
+                pygame.draw.polygon(surf, scale_color(self.b["ground2"], 0.9 - 0.11 * j),
+                                    [(px_, py_ + d_) for px_, py_ in pts] + [(W + 40, H + 40), (-40, H + 40)])
             # aydınlatılmış yüzey kuşağı: Güneş'e bakan yamaç açık, öteki koyu; aşağı doğru kararan regolit
             g1, g2 = self.b["ground"], self.b["ground2"]
             for i, dy in enumerate((14, 9, 5)):
@@ -645,7 +681,7 @@ class LandingScene(Scene):
         sx, sy = self.to_screen(L.x, L.y)
         sx += ox
         sy += oy
-        size = max(46, 9 * self.scale)
+        size = max(46 + 18 * clamp(alt / 500, 0, 1), 9 * self.scale)   # yüksekte okunur kalsın, yerde gerçek ölçek
         k = size / self.craft.get_height()
         img = pygame.transform.rotozoom(self.craft, -L.ang, k)
         rad = math.radians(L.ang)

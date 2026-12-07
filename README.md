@@ -12,6 +12,35 @@ Site tek bir oyundur: Kozmogenis (eski adı AETHER-X; Python/pygame, tarayıcıd
 dönüş noktası: [`docs/AYRI_3D_SURUM_KALDIRILDI.md`](docs/AYRI_3D_SURUM_KALDIRILDI.md). Unreal Engine 5 sürümü ve C++ çekirdeği:
 [`kozmogenis/`](kozmogenis/) (UE5 istemcisi henüz derlenmedi).
 
+## Sürüm 5.5 — Grafik: uzay arka planı hatası giderildi, Samanyolu, derinlikli iniş, gölgeli derin uzay haritası
+
+**Hata düzeltmesi (en büyük görsel fark).** Uzay arka planının iki sinematik katmanı ters sırayla kullanılıyordu:
+aydınlık "fırça × vinyet" katmanı ekleniyor, sönük "pus + sıcak ışık" katmanı çarpılıyordu. Sonuç: bulutsu ve yıldızlar
+çizilip ekran önce beyaza doyuyor, sonra yaklaşık %3 parlaklığa karartılıyordu; yolculuk, Uzay Programı, Ajans, sonuç ve
+menü ekranlarının uzayı neredeyse simsiyah görünüyordu. Artık bulutsu, yıldızlar ve huzmeler görünür. Bu hatayı yakalayan
+bir test eklendi (eski kodda başarısız oluyor).
+
+**Her ekran**
+- **Samanyolu:** bütün uzay arka planlarında çapraz bir şerit: yoğun sönük yıldız tozu, yaygın ışık ve şeridin ortasında
+  düzensiz koyu toz bulutu. Bir kez hesaplanır (~0,02 sn), sonra önbellekten gelir; kare başına maliyeti yok.
+- **İniş (Ay, Mars, Venüs):** tek sıra uzak tepe yerine üç paralaks sırası; atmosferli gezegende uzak sıra gök rengine
+  karışır (hava perspektifi) ve ufukta pus kuşağı var. Ay'da pus yok, sıraların üst kenarı sert güneşle aydınlanır. Mars
+  gökyüzünde Güneş diski (Mars'tan Dünya'dakinin ~2/3'ü büyüklüğünde görünür). Zemin altı aşağı doğru katman katman
+  koyulaşır. Araç yüksekteyken okunur kalsın diye biraz büyük çizilir, yere yaklaştıkça gerçek ölçeğe döner.
+- **Atlas:** gezegen adları artık üst üste binmez (çakışan ad gezegenin üstüne alınır ya da çizilmez); merkezi görüş
+  alanı dışındaki gezegenin adı kenara yapıştırılmaz.
+- **Derin Uzay haritası:** gezegenler Güneş yönünden aydınlatılmış gölgeli küreler (Satürn halkalı); asteroit kuşağı
+  (2,2-3,2 AB) ve Kuiper kuşağı (30-50 AB) noktalarla, Güneş koronasıyla. [VARSAYIM] Kuşak noktaları temsilîdir,
+  gerçek cisim konumu değildir; gezegen ve araç konumları önceki gibi JPL Horizons verisidir.
+- **Koloni 3B (yazılım çizici, tarayıcı sürümü dahil):** zemin rastgele karo gürültüsü yerine tutarlı desen: büyük
+  açık/koyu bölgeler, orta ölçekli ayrıntı; Ay'da krater çanakları koyu, kenarları açık.
+
+**Ölçüm (yazılım çizici, bu makinede):** iniş karesi Mars 5,4 → 6,5 ms, Ay 3,2 → 4,2 ms (60 FPS bütçesi 16,6 ms).
+Tarayıcıda bu oran birkaç kat yavaş olabilir; ölçülmedi. Diğer eklemeler önbellekli olduğundan kare süresini
+değiştirmez. **Denenmeyen:** GPU (moderngl) koloni görünümü bu sürümde değişmedi; ekran kartlı makinede çalıştırılmadı.
+
+**Kod:** oyun (`aetherx/`) 52.778 satır Python, 181 dosya; testler 3.316 satır (**208 test**, 5'i yeni grafik testi).
+
 ## Sürüm 5.4 — Yenilenmiş veri kayıtları, sağlam kayıt sistemi, NOVA defteri kayıtla taşınır
 
 **Veri kayıtları 6 Aralık 2026'da yenilendi.** Oyunla gelen tüm anlık görüntüler tek komutla güncellenir:
