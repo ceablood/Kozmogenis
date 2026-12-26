@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kozmogenis'i indir: Windows, Mac ve Linux</title>
+<meta name="description" content="Kendi uzay ajansını kur, roket tasarla, koloni yönet. Ücretsiz masaüstü uygulaması; NASA, TÜBİTAK ve TÜİK verileriyle.">
+<meta property="og:title" content="Kozmogenis'i indir">
+<meta property="og:description" content="Kendi uzay ajansını kur. Windows, Mac ve Linux için ücretsiz.">
+<meta property="og:image" content="https://ceablood.github.io/Kozmogenis/indir/onizleme.jpg">
+<meta property="og:url" content="https://ceablood.github.io/Kozmogenis/indir/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#05070d">
+<link rel="icon" type="image/png" href="simge.png">
+<style>
+:root { color-scheme: dark; --bg: #05070d; --line: #1d2a42; --text: #eef2f8; --dim: #a9b6cb; --cyan: #3ee6ff; --gold: #ffce54; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+a { color: var(--cyan); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+.w { width: min(1080px, 100% - 40px); margin-inline: auto; }
+.hero { min-height: min(860px, 100svh); display: flex; flex-direction: column; background: linear-gradient(180deg, rgba(5,7,13,.45) 0%, rgba(5,7,13,.1) 45%, var(--bg) 100%), url(kapak.jpg) 50% 100% / cover no-repeat var(--bg); }
+.nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 0; }
+.nav b { display: flex; align-items: center; gap: 10px; }
+.nav img { width: 34px; height: 34px; }
+.nav a { color: var(--text); }
+.lead { padding: clamp(36px, 9vh, 96px) 0 200px; }
+h1 { font-size: clamp(44px, 9vw, 104px); line-height: 1; font-weight: 800; letter-spacing: -.02em; text-shadow: 0 2px 30px rgba(5,7,13,.7); }
+.lead > p { max-width: 33em; margin-top: 20px; font-size: clamp(18px, 2vw, 21px); text-shadow: 0 1px 12px #05070d; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 32px; }
+.btn { display: inline-block; padding: 16px 28px; border-radius: 10px; background: var(--gold); color: #17120a; font-size: 19px; font-weight: 700; text-decoration: none; }
+.btn:hover { background: #ffdc80; }
+.cta a:not(.btn) { color: var(--text); text-shadow: 0 1px 10px #05070d; }
+.lead .note { margin-top: 14px; font-size: 15px; color: #d5deec; }
+section { padding: 56px 0; }
+h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.2; letter-spacing: -.01em; margin-bottom: 22px; }
+.files { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.files li { display: grid; grid-template-columns: 1fr auto; gap: 4px 24px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.files h3 { font-size: 19px; }
+.files p { color: var(--dim); font-size: 15px; }
+.files .dl { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: flex-end; }
+.files .dl a { font-weight: 600; white-space: nowrap; padding: 8px 0; }
+.files .you h3::after { content: "Senin bilgisayarın"; margin-left: 12px; font-size: 13px; font-weight: 600; color: var(--gold); }
+.open { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 32px 40px; }
+.open h3 { font-size: 19px; margin-bottom: 8px; }
+.open ol { margin: 0; padding-left: 1.3em; color: var(--dim); }
+.open li + li { margin-top: 6px; }
+.open li b { color: var(--text); font-weight: 600; }
+.why { max-width: 42em; color: var(--dim); margin-bottom: 28px; }
+.shots { display: grid; grid-template-columns: 2fr 1fr; gap: 16px 20px; }
+.shots figure { margin: 0; }
+.shots figure:first-child { grid-row: span 2; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+.shots figcaption { margin-top: 8px; font-size: 15px; color: var(--dim); }
+.facts { max-width: 42em; color: var(--dim); }
+.facts p + p { margin-top: 14px; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--dim); font-size: 15px; }
+footer p + p { margin-top: 8px; }
+@media (max-width: 720px) {
+  .files li { grid-template-columns: 1fr; }
+  .files .dl { justify-content: flex-start; }
+  .shots { grid-template-columns: 1fr; }
+  .btn { width: 100%; text-align: center; }
+  .files .you h3::after { display: block; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="w">
+    <nav class="nav"><b><img src="simge.png" alt="">Kozmogenis</b><a href="../">Tarayıcıda oyna</a></nav>
+    <div class="lead">
+      <h1>Kozmogenis</h1>
+      <p>Kendi uzay ajansını kur. Roket tasarla, Ay'a in, Mars'ta koloni yönet ve gerçek görev verileriyle sonda gönder.</p>
+      <div class="cta">
+        <a class="btn" id="ana" href="#dosyalar">Uygulamayı indir</a>
+        <a id="ikinci" href="#dosyalar">Bütün sürümler</a>
+      </div>
+      <p class="note" id="not">Ücretsiz. Windows, Mac ve Linux'ta çalışır; Python kurmak gerekmez.</p>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="dosyalar"><div class="w">
+    <h2>Bilgisayarını seç</h2>
+    <ul class="files">
+      <li data-os="win"><div><h3>Windows</h3><p>Windows 10 ve 11, 64 bit. Yönetici izni istemez.</p></div>
+        <div class="dl"><a data-f="Kozmogenis-Windows-Kurulum.exe" href="https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-Windows-Kurulum.exe">Kurulum dosyası</a>
+        <a data-f="Kozmogenis-Windows-Tasinabilir.zip" href="https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-Windows-Tasinabilir.zip">Kurulumsuz zip</a></div></li>
+      <li data-os="mac"><div><h3>Mac</h3><p>Hangisi olduğunu Apple menüsü &gt; Bu Mac Hakkında bölümünde görürsün. M1 ve sonrası Apple çiplidir.</p></div>
+        <div class="dl"><a data-f="Kozmogenis-macOS-AppleSilicon.dmg" href="https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-macOS-AppleSilicon.dmg">Apple çipli</a>
+        <a data-f="Kozmogenis-macOS-Intel.dmg" href="https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-macOS-Intel.dmg">Intel</a></div></li>
+      <li data-os="linux"><div><h3>Linux</h3><p>x64. Arşivi çıkar, içindeki Kozmogenis dosyasını çalıştır.</p></div>
+        <div class="dl"><a data-f="Kozmogenis-Linux-x64.tar.gz" href="https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-Linux-x64.tar.gz">tar.gz</a></div></li>
+      <li><div><h3>Telefon ve tablet</h3><p>Mobil uygulama yok. Oyun tarayıcıda açılır; en rahat bilgisayarda oynanır.</p></div>
+        <div class="dl"><a href="../">Tarayıcıda oyna</a></div></li>
+    </ul>
+  </div></section>
+
+  <section><div class="w">
+    <h2>İlk açılışta uyarı çıkarsa</h2>
+    <p class="why">Uygulama ücretli bir geliştirici sertifikasıyla imzalanmadı, bu yüzden bilgisayarın bir kez onay ister. Dosyayı yalnız bu sayfadan ya da GitHub'dan indir.</p>
+    <div class="open">
+      <div><h3>Windows</h3><ol><li>Kurulum dosyasını aç.</li><li>Mavi pencerede <b>Ek bilgi</b>'ye tıkla.</li><li><b>Yine de çalıştır</b>'ı seç.</li></ol></div>
+      <div><h3>Mac</h3><ol><li>Kozmogenis'i Applications klasörüne sürükle ve bir kez açmayı dene.</li><li>Sistem Ayarları &gt; <b>Gizlilik ve Güvenlik</b>'i aç.</li><li>Aşağıdaki <b>Yine de Aç</b> düğmesine bas.</li></ol></div>
+    </div>
+  </div></section>
+
+  <section><div class="w">
+    <h2>Oyundan görüntüler</h2>
+    <div class="shots">
+      <figure><img src="atlas.jpg" width="1200" height="675" loading="lazy" alt="Atlas ekranı: Güneş çevresinde gezegen yörüngeleri ve Güneş'in bilgi kartı"><figcaption>Atlas: gezegenler gerçek süre oranlarıyla döner.</figcaption></figure>
+      <figure><img src="hangar.jpg" width="1200" height="675" loading="lazy" alt="Montaj hangarı: hedef seçimi, roket önizlemesi ve telemetri"><figcaption>Hangar: roketi parça parça kur.</figcaption></figure>
+      <figure><img src="yasam.jpg" width="1200" height="675" loading="lazy" alt="Yaşayan Gezegenler ekranı: Dünya'nın çevre değerleri ve yaşanabilirlik grafiği"><figcaption>Yaşam: bir dünyanın koşullarını incele.</figcaption></figure>
+    </div>
+  </div></section>
+
+  <section><div class="w">
+    <h2>Neresi gerçek, neresi oyun</h2>
+    <div class="facts">
+      <p>Gezegen değerleri, asteroit geçişleri, uzay aracı konumları ve teleskop görüntüleri NASA, JPL ve ESA kaynaklarından; duyurular TÜBİTAK'tan, il göstergeleri TÜİK'ten gelir. İnternet varken yenilenir, yoksa oyunla gelen tarihli kayıt kullanılır.</p>
+      <p>Para, risk olasılıkları ve uzaylı canlılar oyun için uydurulmuştur. <a href="https://github.com/ceablood/Kozmogenis/blob/main/docs/UCUNCU_TARAF.md">Kaynakların ve lisansların tam listesi</a></p>
+    </div>
+  </div></section>
+</main>
+<footer><div class="w">
+  <p><a href="https://github.com/ceablood/Kozmogenis/releases/latest">Sürüm notları ve SHA-256 özetleri</a> · <a href="https://github.com/ceablood/Kozmogenis">Kaynak kodu</a> · <a href="https://github.com/ceablood/Kozmogenis/issues">Sorun bildir</a></p>
+  <p>Bağımsız bir projedir; NASA, ESA, TÜBİTAK ve TÜİK ile bağı yoktur, bu kurumlarca onaylanmamıştır.</p>
+</div></footer>
+<script>
+// Bağlantılar betik olmadan da çalışır; burada yalnız ziyaretçinin sistemi öne alınır ve boyutlar yazılır.
+(function () {
+  var ua = navigator.userAgent, $ = function (i) { return document.getElementById(i); };
+  var mobil = /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var os = mobil ? "mobil" : /Windows/.test(ua) ? "win" : /Macintosh/.test(ua) ? "mac" : /Linux/.test(ua) && !/CrOS/.test(ua) ? "linux" : "";
+  var secim = { win: ["Kozmogenis-Windows-Kurulum.exe", "Windows için indir"], mac: ["Kozmogenis-macOS-AppleSilicon.dmg", "Mac için indir (Apple çipli)"],
+                linux: ["Kozmogenis-Linux-x64.tar.gz", "Linux için indir"] }[os];
+  var bul = function (f) { return document.querySelector('[data-f="' + f + '"]'); };
+  if (mobil) {
+    $("ana").href = "../"; $("ana").textContent = "Tarayıcıda oyna";
+    $("not").textContent = "Uygulama Windows, Mac ve Linux içindir. İndirmek için bu sayfayı bilgisayarında aç.";
+  } else if (secim) {
+    $("ana").href = bul(secim[0]).href; $("ana").textContent = secim[1];
+    document.querySelector('[data-os="' + os + '"]').classList.add("you");
+    if (os === "mac") { $("ikinci").href = bul("Kozmogenis-macOS-Intel.dmg").href; $("ikinci").textContent = "Intel Mac için indir"; }
+  }
+  fetch("https://api.github.com/repos/ceablood/Kozmogenis/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d || !d.assets) return;
+    var mb = {};
+    d.assets.forEach(function (a) { mb[a.name] = Math.round(a.size / 1e6) + " MB"; });
+    document.querySelectorAll("[data-f]").forEach(function (a) { if (mb[a.dataset.f]) a.textContent += " (" + mb[a.dataset.f] + ")"; });
+    if (secim && mb[secim[0]]) $("not").textContent = "Sürüm " + d.tag_name.replace(/^v/, "") + ", " + mb[secim[0]] + ". Ücretsiz; Python kurmak gerekmez.";
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>
