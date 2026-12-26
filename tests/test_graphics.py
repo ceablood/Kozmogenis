@@ -42,6 +42,34 @@ class SpaceBackground(unittest.TestCase):
         self.assertIs(fx.milky_way("deep", 5), mw)                         # önbellek
 
 
+class GpuThread(unittest.TestCase):
+    def test_gpu_used_only_on_owner_thread(self):
+        """OpenGL bağlamı tek iş parçacığına aittir: arka plan yüklemesi GPU çizicisini çağırmamalı (macOS'ta çökertiyordu)."""
+        import threading
+        import numpy as np
+        from aetherx import space3d as S3
+        callers = []
+
+        class Fake:
+            def render(self, *a, **k):
+                callers.append(threading.get_ident())
+                return np.zeros((4, 4, 4), np.uint8)
+        old = S3._GPU
+        S3.set_gpu(Fake())
+        try:
+            L = S3.norm3(np.array((-0.7, 0.35, 0.62), dtype=np.float32))
+            out = []
+            t = threading.Thread(target=lambda: out.append(S3.render_body("moon", 24, S3.rot_x(0.3), L, th=128)))
+            t.start()
+            t.join()
+            self.assertEqual(out[0].shape, (48, 48, 4))
+            self.assertEqual(callers, [])
+            S3.render_body("moon", 24, S3.rot_x(0.3), L, th=128)
+            self.assertEqual(callers, [threading.get_ident()])
+        finally:
+            S3.set_gpu(old)
+
+
 class Scenes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
