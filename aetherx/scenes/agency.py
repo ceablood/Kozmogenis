@@ -346,7 +346,7 @@ class AgencyScene(Scene):
         """DAHA FAZLA: kaynaklar ve eklenemeyenler (6 dilde, lang/t_more.py)."""
         from ..lang import t_more
         rows = [r_[0] for r_ in t_more.ROWS]
-        src, lim = rows[6:15], rows[15:]
+        src, lim = rows[t_more.SOURCES], rows[t_more.LIMITS]
         top = TOPBAR_H + 170
         hh = H - top - 96
         for i, (title, sub, items, col) in enumerate((("KAYNAKLAR", rows[4], src, C["cyan"]),

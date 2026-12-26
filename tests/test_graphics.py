@@ -48,7 +48,12 @@ class Scenes(unittest.TestCase):
         from aetherx.core.api import API
         API.refresh = lambda *a, **k: None
         import aetherx.app as A
-        cls.app = A.App(headless=True)
+        # Arka plan yüklemesi sürerken draw() yalnız yükleme ekranını çizer: önce yüklemenin bitmesi beklenir
+        os.environ["AETHERX_SYNC_LOAD"] = "1"
+        try:
+            cls.app = A.App(headless=True)
+        finally:
+            os.environ.pop("AETHERX_SYNC_LOAD", None)
         cls.app.game.new("TEST", (62, 230, 255))
         cls.app.on_game_ready()
 

@@ -1,0 +1,10 @@
+﻿nicelik,birim,model,yayimlanmis,fark_yuzde,tolerans_yuzde,kaynak
+Venüs yılı,gün,224.546,224.7,-0.07,1,NASA NSSDC Gezegen Bilgi Tablosu
+Dünya yılı,gün,365.257,365.2,0.02,1,NASA NSSDC Gezegen Bilgi Tablosu
+Mars yılı,gün,687.188,687.0,0.03,1,NASA NSSDC Gezegen Bilgi Tablosu
+Jüpiter yılı,gün,4334.901,4331.0,0.09,1,NASA NSSDC Gezegen Bilgi Tablosu
+Satürn yılı,gün,10757.618,10747.0,0.1,1,NASA NSSDC Gezegen Bilgi Tablosu
+Plüton yılı,gün,90607.499,90560.0,0.05,1,NASA NSSDC Gezegen Bilgi Tablosu
+Yer eşzamanlı dönem (35.786 km),saat,23.934,23.934,0.0,1,"Dünya yıldız günü, NASA NSSDC"
+GPS dönemi (20.200 km),saat,11.978,11.967,0.09,1,yarım yıldız günü (GPS yörünge tanımı)
+Dünya'dan kaçış hızı,km/s,11.18,11.2,-0.18,1,NASA NSSDC Gezegen Bilgi Tablosu

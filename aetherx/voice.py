@@ -107,6 +107,8 @@ class Voice:
                     "Tarayıcı sesi (bu dilde ses yoksa bip sesi çalar)")
         if self.engine == "piper":
             return self.voice_name
+        if getattr(sys, "frozen", False):          # paketli uygulamada pip/araç betiği yok
+            return "Gerçek ses bu masaüstü paketinde yok (bip sesi çalar)"
         return "Gerçek ses kapalı: masaüstünde 'python tools/ses_kur.py' ile Türkçe ses kurulabilir (bip sesi çalar)"
 
     # ------------------------------------------------------------- konuşma

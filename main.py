@@ -27,7 +27,9 @@ import traceback
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOG = os.path.join(HERE, "aetherx_hata.txt")
+FROZEN = bool(getattr(sys, "frozen", False))      # PyInstaller ile paketlenmiş masaüstü uygulaması
+# Kurulu uygulamanın klasörü yazılabilir olmayabilir (Program Files, /Applications): günlük kayıt klasörüne yazılır
+LOG = os.path.join(os.path.expanduser("~"), ".aetherx", "aetherx_hata.txt") if FROZEN else os.path.join(HERE, "aetherx_hata.txt")
 
 
 def say(msg):
@@ -50,6 +52,13 @@ def pause():
 
 
 def popup(title, text):
+    if FROZEN:                                    # pakette tkinter yok; SDL'nin kendi ileti kutusu kullanılır
+        try:
+            import pygame
+            pygame.display.message_box(title, text, message_type="error")
+        except Exception:
+            pass
+        return
     try:
         import tkinter
         from tkinter import messagebox
@@ -75,7 +84,20 @@ def pip_install(*pkgs):
         return False
 
 
+def setup_frozen():
+    """Masaüstü paketi: macOS/Linux'ta paketli Python sistemin kök sertifikalarını bulamaz; certifi kullanılır
+    (yoksa NASA ve TÜBİTAK'a HTTPS bağlantısı kurulamaz). Windows kendi sertifika deposunu kullanır."""
+    if sys.platform != "win32" and "SSL_CERT_FILE" not in os.environ:
+        try:
+            import certifi
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+        except Exception:
+            pass
+
+
 def ensure_deps():
+    if FROZEN:                                    # her şey paketin içinde; pip çalıştırılmaz
+        return
     if sys.version_info < (3, 8):
         msg = (f"Python {sys.version.split()[0]} is too old. KOZMOGENİS needs Python 3.8 or newer.\n"
                "Install a current version from https://www.python.org/downloads/")
@@ -117,6 +139,16 @@ def ensure_deps():
 
 
 def main():
+    if FROZEN:
+        setup_frozen()
+    if "--selftest" in sys.argv:                  # paketin sağlam olduğunu denetler (penceresiz, geçici kayıt klasörü)
+        import tempfile
+        out = sys.argv[sys.argv.index("--selftest") + 1:][:1]
+        os.environ["SDL_VIDEODRIVER"] = os.environ["SDL_AUDIODRIVER"] = "dummy"
+        os.environ["HOME"] = os.environ["USERPROFILE"] = tempfile.mkdtemp(prefix="kozmogenis_test_")
+        sys.path.insert(0, HERE)
+        from aetherx.selftest import run
+        sys.exit(run(out[0] if out else None))
     ensure_deps()
     if HERE not in sys.path:
         sys.path.insert(0, HERE)
@@ -136,6 +168,7 @@ def main():
         except Exception:
             info = ""
         try:
+            os.makedirs(os.path.dirname(LOG), exist_ok=True)
             with open(LOG, "w", encoding="utf-8") as f:
                 f.write(info + tb)
         except Exception:
