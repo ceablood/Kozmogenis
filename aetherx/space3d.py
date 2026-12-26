@@ -13,6 +13,7 @@ KOZMOGENİS // 3B GÖK CİSİMLERİ (numpy yazılım çizici)
   buz ve kaya parçaları
 """
 import math
+import threading
 import random
 import sys
 
@@ -770,20 +771,23 @@ def _grade(out):
     return np.clip(g, 0, 1) * 255.0
 
 
+_GPU_THREAD = None
 _GPU = None          # engine.planet.PlanetRenderer (masaüstünde GPU motoru açıksa app.py kurar)
 
 
 def set_gpu(renderer):
     """GPU gezegen çizicisini bağla (None: işlemci yoluna dön)."""
-    global _GPU
-    _GPU = renderer
+    global _GPU, _GPU_THREAD
+    _GPU, _GPU_THREAD = renderer, threading.get_ident()
 
 
 def render_body(key, R, M, L, spin=0.0, t=0.0, th=256, ring=None, obl=1.0, emissive=False):
     """RGBA uint8 (2R, 2R, 4). M: gezegen->görüş (y yukarı), L: Güneş yönü (görüş uzayı).
     GPU çizici bağlıysa piksel hesabı ekran kartında yapılır (engine/planet.py); hata olursa işlemci yolu."""
     global _GPU
-    if _GPU is not None:
+    # OpenGL bağlamı yalnız açıldığı iş parçacığında geçerlidir: arka plan yüklemesi (app.start_loading) buradan
+    # GPU'ya çizerse sürücü çöker (macOS) ya da görüntü bozulur; o iş parçacıkları işlemci yolunu kullanır.
+    if _GPU is not None and threading.get_ident() == _GPU_THREAD:
         try:
             try:
                 from . import i18n as _i18n

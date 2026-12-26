@@ -1,0 +1,130 @@
+# KOZMOGENİS masaüstü uygulaması: Windows, macOS ve Linux paketleri.
+#  * claude/** dalları: paketler derlenir, denetlenir, "Artifacts" olarak saklanır.
+#  * main: aetherx/__init__.py'deki sürüm henüz yayımlanmamışsa herkesin indirebileceği GitHub Release (v<sürüm>) açılır.
+name: Masaüstü uygulaması
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["aetherx/**", "main.py", "packaging/**", "docs/UCUNCU_TARAF.md", ".github/workflows/masaustu.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: masaustu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paket:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, ad: Windows}
+          - {os: macos-15, ad: macOS-AppleSilicon}
+          - {os: macos-15-intel, ad: macOS-Intel}
+          - {os: ubuntu-22.04, ad: Linux}       # eski glibc: paket daha çok dağıtımda çalışır
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r packaging/requirements.txt
+      - name: Sürüm
+        run: |
+          echo "SURUM=$(python -c "import aetherx; print(aetherx.__version__)")" >> "$GITHUB_ENV"
+      - run: python -m PyInstaller --noconfirm packaging/kozmogenis.spec
+      - name: Paket denetimi (veri, diller, bütün ekranlar)
+        run: |
+          case "$RUNNER_OS" in macOS) E=dist/Kozmogenis.app/Contents/MacOS/Kozmogenis;; *) E=dist/Kozmogenis/Kozmogenis;; esac
+          K=0; "$E" --selftest denetim.txt || K=$?
+          cat denetim.txt; exit $K
+      - name: Gerçek pencereyle açılış (120 kare)
+        timeout-minutes: 5
+        env:
+          AETHERX_TEST_FRAMES: "120"
+        run: |
+          case "$RUNNER_OS" in
+            macOS) dist/Kozmogenis.app/Contents/MacOS/Kozmogenis;;
+            Linux) sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 >/dev/null
+                   xvfb-run -a dist/Kozmogenis/Kozmogenis;;
+            *) dist/Kozmogenis/Kozmogenis;;
+          esac
+      - name: Günlükler
+        if: always()
+        run: cat ~/.aetherx/*.txt || true
+      - name: Windows kurulum dosyası ve taşınabilir zip
+        if: runner.os == 'Windows'
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$ISCC" ] || choco install innosetup -y --no-progress
+          mkdir -p cikti
+          MSYS2_ARG_CONV_EXCL='*' "$ISCC" "/DSurum=$SURUM" 'packaging\kozmogenis.iss'
+          (cd dist && 7z a -tzip ../cikti/Kozmogenis-Windows-Tasinabilir.zip Kozmogenis >/dev/null)
+      - name: Kurulum dosyasını dene
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\kurulu"
+          $p = Start-Process cikti\Kozmogenis-Windows-Kurulum.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/DIR=$d" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          $p = Start-Process "$d\Kozmogenis.exe" -ArgumentList "--selftest","$env:RUNNER_TEMP\kurulu.txt" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\kurulu.txt" -Encoding utf8
+          exit $p.ExitCode
+      - name: macOS disk görüntüsü
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p cikti kok && cp -R dist/Kozmogenis.app kok/ && ln -s /Applications kok/Applications
+          for i in 1 2 3; do hdiutil create -volname Kozmogenis -srcfolder kok -ov -format UDZO "cikti/Kozmogenis-${{ matrix.ad }}.dmg" && break; sleep 5; done
+          test -f "cikti/Kozmogenis-${{ matrix.ad }}.dmg"
+      - name: Linux arşivi
+        if: runner.os == 'Linux'
+        run: mkdir -p cikti && tar -czf cikti/Kozmogenis-Linux-x64.tar.gz -C dist Kozmogenis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kozmogenis-${{ matrix.ad }}
+          path: cikti/*
+          if-no-files-found: error
+
+  yayimla:
+    # Apple çipli makine GitHub kuyruğunda bulunamayabilir: öteki üç paket yine yayımlanır (Intel paketi Rosetta ile
+    # açılır). "Re-run failed jobs" eksik paketi aynı sürüme ekler.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: paket
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: indir
+          merge-multiple: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(python3 -c "import aetherx; print(aetherx.__version__)")"
+          for f in Windows-Kurulum.exe Windows-Tasinabilir.zip macOS-Intel.dmg Linux-x64.tar.gz; do
+            test -f "indir/Kozmogenis-$f" || { echo "Eksik paket: $f"; exit 1; }
+          done
+          (cd indir && sha256sum Kozmogenis-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          if gh release view "$V" >/dev/null 2>&1; then
+            ESKI=$(gh api "repos/$GITHUB_REPOSITORY/commits/$V" --jq .sha)
+            if [ "$ESKI" = "$GITHUB_SHA" ]; then
+              gh release upload "$V" indir/* --clobber
+            else
+              echo "$V zaten yayımlanmış. Yeni sürüm için aetherx/__init__.py içindeki sürümü artır."
+            fi
+          else
+            gh release create "$V" indir/* --target "$GITHUB_SHA" --latest --title "Kozmogenis ${V#v}" --notes-file packaging/SURUM_NOTU.md
+          fi

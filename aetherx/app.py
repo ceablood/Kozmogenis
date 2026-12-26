@@ -95,6 +95,11 @@ class App:
           except Exception:
             self.screen = pygame.display.set_mode((W, H))
         pygame.display.set_caption(TITLE)
+        if not WEB:
+            try:
+                pygame.display.set_icon(pygame.image.load(os.path.join(os.path.dirname(__file__), "simge.png")))
+            except Exception:
+                pass
         try:
             pygame.mouse.set_visible(False)
         except Exception:
