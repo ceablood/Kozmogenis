@@ -121,7 +121,7 @@ class Bridge:
 _REAL_GET_POS = pygame.mouse.get_pos
 
 
-def open_window(logical, caption):
+def open_window(logical, caption, hidden=False):
     """GPU penceresini açar; başarısızsa None (çağıran yazılım kipine döner)."""
     if not CTX.available():
         return None
@@ -136,7 +136,7 @@ def open_window(logical, caption):
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG, 1)     # macOS
         except Exception:
             pass
-        flags = pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE
+        flags = pygame.OPENGL | pygame.DOUBLEBUF | pygame.RESIZABLE | (pygame.HIDDEN if hidden else 0)
         try:
             pygame.display.set_mode(size, flags, vsync=1)
         except Exception:                                  # bazı sürücülerde OpenGL için vsync yok
@@ -154,6 +154,8 @@ def open_window(logical, caption):
         log.warn("gpu", f"GPU penceresi açılamadı, yazılım çiziciye dönülüyor: {ex}")
         try:
             pygame.mouse.get_pos = _REAL_GET_POS
+            pygame.display.quit()                          # OpenGL penceresi ve 3.3 ayarları yazılım penceresine taşınmasın
+            pygame.display.init()
         except Exception:
             pass
         return None

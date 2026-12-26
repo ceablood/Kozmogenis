@@ -54,6 +54,7 @@ jobs:
           K=0; "$E" --selftest denetim.txt || K=$?
           cat denetim.txt; exit $K
       - name: Gerçek pencereyle açılış (120 kare)
+        timeout-minutes: 5
         env:
           AETHERX_TEST_FRAMES: "120"
         run: |
@@ -63,8 +64,9 @@ jobs:
                    xvfb-run -a dist/Kozmogenis/Kozmogenis;;
             *) dist/Kozmogenis/Kozmogenis;;
           esac
-          cat ~/.aetherx/gunluk.txt
-        timeout-minutes: 5
+      - name: Günlükler
+        if: always()
+        run: cat ~/.aetherx/*.txt || true
       - name: Windows kurulum dosyası ve taşınabilir zip
         if: runner.os == 'Windows'
         run: |

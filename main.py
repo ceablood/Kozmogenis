@@ -95,6 +95,76 @@ def setup_frozen():
             pass
 
 
+GPU_OK = os.path.join(os.path.expanduser("~"), ".aetherx", "gpu_denetimi.txt")
+
+
+def gpu_probe_child():
+    """Ayrı süreçte: gizli GPU penceresi açıp birkaç kare çizer. Çıkış kodu 0 = GPU motoru kullanılabilir."""
+    if sys.platform == "win32":
+        try:                                      # sürücü çökerse Windows hata penceresi çıkmasın
+            import ctypes
+            ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002)
+        except Exception:
+            pass
+    import pygame
+    pygame.display.init()
+    from aetherx.engine import bridge
+    br = bridge.open_window((1600, 900), "Kozmogenis", hidden=True)
+    if br is None:
+        return 3
+    ui = pygame.Surface((1600, 900), pygame.SRCALPHA)
+    for _ in range(3):
+        pygame.event.pump()
+        br.present(ui)
+    return 0
+
+
+def check_gpu():
+    """Bozuk ya da eski ekran kartı sürücüsü OpenGL açarken bütün süreci çökertebilir; Python bunu yakalayamaz.
+    Bu yüzden GPU önce ayrı süreçte denenir, olmazsa yazılım çizicisi kullanılır. Başarılı sonuç saklanır; oyun düzgün
+    kapanmazsa kayıt silinmiş olur ve denetim yinelenir."""
+    from aetherx import __version__
+    if os.environ.get("AETHERX_NO_GPU"):
+        return
+    try:
+        with open(GPU_OK, encoding="utf-8") as f:
+            ok = f.read().strip() == __version__
+        os.remove(GPU_OK)
+    except OSError:
+        ok = False
+    if not ok:
+        try:
+            ok = subprocess.run([sys.executable, "--gpu-denetimi"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+        except Exception:
+            ok = False
+    if not ok:
+        os.environ["AETHERX_NO_GPU"] = "1"
+        from aetherx.core import log
+        log.warn("gpu", "GPU denetimi başarısız: yazılım çizicisi kullanılıyor (ekran kartı sürücüsünü güncellemek çözebilir)")
+
+
+def gpu_mark_ok():
+    if os.environ.get("AETHERX_NO_GPU"):
+        return
+    try:
+        from aetherx import __version__
+        with open(GPU_OK, "w", encoding="utf-8") as f:
+            f.write(__version__)
+    except OSError:
+        pass
+
+
+def crash_log():
+    """Yerel kod çökmesinde (sürücü, SDL) çağrı yığını ~/.aetherx/cokme.txt dosyasına yazılır."""
+    try:
+        import faulthandler
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        faulthandler.enable(open(os.path.join(os.path.dirname(LOG), "cokme.txt"), "w", encoding="utf-8"))
+    except Exception:
+        pass
+
+
 def ensure_deps():
     if FROZEN:                                    # her şey paketin içinde; pip çalıştırılmaz
         return
@@ -141,6 +211,9 @@ def ensure_deps():
 def main():
     if FROZEN:
         setup_frozen()
+    if "--gpu-denetimi" in sys.argv:
+        sys.path.insert(0, HERE)
+        sys.exit(gpu_probe_child())
     if "--selftest" in sys.argv:                  # paketin sağlam olduğunu denetler (penceresiz, geçici kayıt klasörü)
         import tempfile
         out = sys.argv[sys.argv.index("--selftest") + 1:][:1]
@@ -152,10 +225,15 @@ def main():
     ensure_deps()
     if HERE not in sys.path:
         sys.path.insert(0, HERE)
+    if FROZEN:
+        crash_log()
+        check_gpu()
     try:
         from aetherx.app import App
         frames = int(os.environ.get("AETHERX_TEST_FRAMES", "0") or 0) or None    # otomatik test için
         App(max_frames=frames).run()
+        if FROZEN:
+            gpu_mark_ok()
     except SystemExit:
         raise
     except BaseException:
