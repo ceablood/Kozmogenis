@@ -37,6 +37,7 @@ jobs:
         run: |
           cp -r web_src/aetherx-x/build/web _site
           cp -r web/loader/nasa _site/nasa        # yükleme sayfasındaki NASA gezegen haritaları (küçük)
+          cp -r web/indir _site/indir             # masaüstü indirme sayfası: /Kozmogenis/indir/
           touch _site/.nojekyll
           du -sh _site
       - uses: actions/upload-pages-artifact@v3

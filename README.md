@@ -4,7 +4,7 @@
 > Eski depo `ceablood/Nasa-space-apps` tüm geçmişiyle buraya aktarıldı ve arşivlendi.
 
 
-## ⬇ Masaüstü uygulamasını indir
+## ⬇ Masaüstü uygulamasını indir: https://ceablood.github.io/Kozmogenis/indir/
 
 | Bilgisayar | İndir |
 |---|---|
