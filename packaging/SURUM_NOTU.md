@@ -4,7 +4,7 @@ Kozmogenis artık masaüstü uygulaması. Python kurmanız gerekmez; internet yo
 |---|---|
 | Windows 10/11 (64 bit) | `Kozmogenis-Windows-Kurulum.exe` |
 | Windows, kurulumsuz | `Kozmogenis-Windows-Tasinabilir.zip` (çıkarıp `Kozmogenis.exe`) |
-| Mac, Apple çipli (M1 ve sonrası) | `Kozmogenis-macOS-AppleSilicon.dmg` |
+| Mac, Apple çipli (M1 ve sonrası) | `Kozmogenis-macOS-AppleSilicon.dmg` (listede yoksa Intel paketi Rosetta ile açılır) |
 | Mac, Intel | `Kozmogenis-macOS-Intel.dmg` |
 | Linux x64 | `Kozmogenis-Linux-x64.tar.gz` (çıkarıp `./Kozmogenis`) |
 

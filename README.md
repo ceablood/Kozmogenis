@@ -14,7 +14,7 @@
 
 Python gerekmez. Uygulama imzalı olmadığı için ilk açılışta uyarı çıkar; geçiş adımları
 [sürüm sayfasında](https://github.com/ceablood/Kozmogenis/releases/latest).
-Yeni sürüm: `aetherx/__init__.py` içindeki sürümü artır, `v<sürüm>` etiketini gönder; paketleri `.github/workflows/masaustu.yml` yayımlar.
+Yeni sürüm: `aetherx/__init__.py` içindeki sürümü artırıp `main`'e birleştir; paketleri `.github/workflows/masaustu.yml` yayımlar.
 TÜBİTAK 2204-A notları: [`docs/TUBITAK_UYGUNLUK.md`](docs/TUBITAK_UYGUNLUK.md) · Kaynak ve lisanslar: [`docs/UCUNCU_TARAF.md`](docs/UCUNCU_TARAF.md)
 
 ## ▶ Tarayıcıda oyna: https://ceablood.github.io/Kozmogenis/

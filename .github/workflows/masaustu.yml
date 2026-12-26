@@ -1,12 +1,11 @@
 # KOZMOGENİS masaüstü uygulaması: Windows, macOS ve Linux paketleri.
-#  * claude/** dalları ve main: paketler derlenir, denetlenir, "Artifacts" olarak saklanır.
-#  * v* etiketi (ör. v5.6.0): paketler herkesin indirebileceği GitHub Release olarak yayımlanır.
+#  * claude/** dalları: paketler derlenir, denetlenir, "Artifacts" olarak saklanır.
+#  * main: aetherx/__init__.py'deki sürüm henüz yayımlanmamışsa herkesin indirebileceği GitHub Release (v<sürüm>) açılır.
 name: Masaüstü uygulaması
 
 on:
   push:
     branches: [main, "claude/**"]
-    tags: ["v*"]
     paths: ["aetherx/**", "main.py", "packaging/**", "docs/UCUNCU_TARAF.md", ".github/workflows/masaustu.yml"]
   workflow_dispatch:
 
@@ -42,11 +41,7 @@ jobs:
       - run: python -m pip install -r packaging/requirements.txt
       - name: Sürüm
         run: |
-          S=$(python -c "import aetherx; print(aetherx.__version__)")
-          echo "SURUM=$S" >> "$GITHUB_ENV"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$S" ]; then
-            echo "Etiket $GITHUB_REF_NAME, uygulama sürümü $S ile uyuşmuyor"; exit 1
-          fi
+          echo "SURUM=$(python -c "import aetherx; print(aetherx.__version__)")" >> "$GITHUB_ENV"
       - run: python -m PyInstaller --noconfirm packaging/kozmogenis.spec
       - name: Paket denetimi (veri, diller, bütün ekranlar)
         run: |
@@ -101,7 +96,9 @@ jobs:
           if-no-files-found: error
 
   yayimla:
-    if: github.ref_type == 'tag'
+    # Apple çipli makine GitHub kuyruğunda bulunamayabilir: öteki üç paket yine yayımlanır (Intel paketi Rosetta ile
+    # açılır). "Re-run failed jobs" eksik paketi aynı sürüme ekler.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     needs: paket
     runs-on: ubuntu-latest
     permissions:
@@ -116,5 +113,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd indir && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" indir/* --verify-tag --latest --title "Kozmogenis ${GITHUB_REF_NAME#v}" --notes-file packaging/SURUM_NOTU.md
+          V="v$(python3 -c "import aetherx; print(aetherx.__version__)")"
+          for f in Windows-Kurulum.exe Windows-Tasinabilir.zip macOS-Intel.dmg Linux-x64.tar.gz; do
+            test -f "indir/Kozmogenis-$f" || { echo "Eksik paket: $f"; exit 1; }
+          done
+          (cd indir && sha256sum Kozmogenis-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          if gh release view "$V" >/dev/null 2>&1; then
+            ESKI=$(gh api "repos/$GITHUB_REPOSITORY/commits/$V" --jq .sha)
+            if [ "$ESKI" = "$GITHUB_SHA" ]; then
+              gh release upload "$V" indir/* --clobber
+            else
+              echo "$V zaten yayımlanmış. Yeni sürüm için aetherx/__init__.py içindeki sürümü artır."
+            fi
+          else
+            gh release create "$V" indir/* --target "$GITHUB_SHA" --latest --title "Kozmogenis ${V#v}" --notes-file packaging/SURUM_NOTU.md
+          fi
