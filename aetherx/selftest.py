@@ -6,6 +6,7 @@ main.py bu denetimden önce kayıt klasörünü geçici klasöre çevirir: oyunc
 """
 import json
 import os
+import sys
 import traceback
 
 SCREENS = ("base", "hangar", "research", "crew", "depot", "quests", "nova", "control", "colony", "program", "agency",
@@ -55,7 +56,8 @@ def run(report=None):
     check("veri dosyaları", _data)
     check("diller", _langs)
     check("HTTPS", _https)
-    check("GPU modülleri", _gpu)
+    if getattr(sys, "frozen", False):        # pakette bulunmalı; kaynaktan çalışırken moderngl isteğe bağlıdır
+        check("GPU modülleri", _gpu)
     os.environ["AETHERX_SYNC_LOAD"] = "1"
     box = {}
 

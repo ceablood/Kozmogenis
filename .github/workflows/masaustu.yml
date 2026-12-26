@@ -24,7 +24,7 @@ jobs:
       matrix:
         include:
           - {os: windows-latest, ad: Windows}
-          - {os: macos-14, ad: macOS-AppleSilicon}
+          - {os: macos-15, ad: macOS-AppleSilicon}
           - {os: macos-15-intel, ad: macOS-Intel}
           - {os: ubuntu-22.04, ad: Linux}       # eski glibc: paket daha çok dağıtımda çalışır
     runs-on: ${{ matrix.os }}
