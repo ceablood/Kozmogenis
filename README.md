@@ -4,6 +4,19 @@
 > Eski depo `ceablood/Nasa-space-apps` tüm geçmişiyle buraya aktarıldı ve arşivlendi.
 
 
+## ⬇ Masaüstü uygulamasını indir
+
+| Bilgisayar | İndir |
+|---|---|
+| Windows 10/11 | [Kurulum dosyası](https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-Windows-Kurulum.exe) · [kurulumsuz zip](https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-Windows-Tasinabilir.zip) |
+| Mac | [Apple çipli](https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-macOS-AppleSilicon.dmg) · [Intel](https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-macOS-Intel.dmg) |
+| Linux x64 | [tar.gz](https://github.com/ceablood/Kozmogenis/releases/latest/download/Kozmogenis-Linux-x64.tar.gz) |
+
+Python gerekmez. Uygulama imzalı olmadığı için ilk açılışta uyarı çıkar; geçiş adımları
+[sürüm sayfasında](https://github.com/ceablood/Kozmogenis/releases/latest).
+Yeni sürüm: `aetherx/__init__.py` içindeki sürümü artır, `v<sürüm>` etiketini gönder; paketleri `.github/workflows/masaustu.yml` yayımlar.
+TÜBİTAK 2204-A notları: [`docs/TUBITAK_UYGUNLUK.md`](docs/TUBITAK_UYGUNLUK.md) · Kaynak ve lisanslar: [`docs/UCUNCU_TARAF.md`](docs/UCUNCU_TARAF.md)
+
 ## ▶ Tarayıcıda oyna: https://ceablood.github.io/Kozmogenis/
 
 > Site 28.11.2026'dan beri bu adreste yayında (3.13). Eski adres (ceablood.github.io/Nasa-space-apps) 3.12'de kaldı.
